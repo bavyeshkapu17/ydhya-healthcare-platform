@@ -23,6 +23,8 @@ import {
   CalendarDays,
   User,
   Building2,
+  Pencil,
+  Save,
 } from 'lucide-react';
 
 import { supabase } from './lib/supabase';
@@ -60,6 +62,11 @@ interface RecordForm {
   description: string;
 }
 
+interface PreviewRecord {
+  record: HealthRecord;
+  url: string;
+}
+
 const initialForm: RecordForm = {
   title: '',
   category: 'Lab Report',
@@ -79,12 +86,24 @@ const categories: RecordCategory[] = [
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const BUCKET_NAME = 'health-records';
+const SIGNED_URL_DURATION = 300;
 
 export default function PatientHealthRecords() {
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+
+  const [previewRecord, setPreviewRecord] =
+    useState<PreviewRecord | null>(null);
+
+  const [editingRecord, setEditingRecord] =
+    useState<HealthRecord | null>(null);
+
+  const [editForm, setEditForm] = useState<RecordForm>(initialForm);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
@@ -98,7 +117,7 @@ export default function PatientHealthRecords() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Load patient medical records
+  // Load only the signed-in patient's records.
   const loadRecords = async () => {
     setLoading(true);
     setError('');
@@ -125,10 +144,12 @@ export default function PatientHealthRecords() {
 
       setRecords((data ?? []) as HealthRecord[]);
     } catch (err) {
+      setRecords([]);
+
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to load health records.'
+          : 'Unable to load your health records.'
       );
     } finally {
       setLoading(false);
@@ -139,7 +160,24 @@ export default function PatientHealthRecords() {
     void loadRecords();
   }, []);
 
-  // Form input changes
+  // Close preview with Escape.
+  useEffect(() => {
+    if (!previewRecord) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPreviewRecord(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [previewRecord]);
+
+  // Upload form input changes.
   const handleFormChange = (
     event: ChangeEvent<
       HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -153,7 +191,132 @@ export default function PatientHealthRecords() {
     }));
   };
 
-  // Validate selected document
+  // Edit form input changes.
+  const handleEditFormChange = (
+    event: ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >
+  ) => {
+    const { name, value } = event.target;
+
+    setEditForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  // Open edit form with existing record details.
+  const startEditing = (record: HealthRecord) => {
+    setError('');
+    setSuccess('');
+    setShowForm(false);
+
+    setEditingRecord(record);
+
+    setEditForm({
+      title: record.title,
+      category: record.category,
+      record_date: record.record_date ?? '',
+      doctor_name: record.doctor_name ?? '',
+      hospital_name: record.hospital_name ?? '',
+      description: record.description ?? '',
+    });
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
+  };
+
+  // Cancel editing.
+  const cancelEditing = () => {
+    if (savingEdit) return;
+
+    setEditingRecord(null);
+    setEditForm(initialForm);
+  };
+
+  // Save updated record metadata.
+  const saveRecordChanges = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    setError('');
+    setSuccess('');
+
+    if (!editingRecord) return;
+
+    if (!editForm.title.trim()) {
+      setError('Please enter a record title.');
+      return;
+    }
+
+    setSavingEdit(true);
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+
+      if (!user || user.id !== editingRecord.user_id) {
+        throw new Error('You cannot edit this medical record.');
+      }
+
+      const updates = {
+        title: editForm.title.trim(),
+        category: editForm.category,
+        record_date: editForm.record_date || null,
+        doctor_name: editForm.doctor_name.trim() || null,
+        hospital_name: editForm.hospital_name.trim() || null,
+        description: editForm.description.trim() || null,
+      };
+
+      const { data, error: updateError } = await supabase
+        .from('health_records')
+        .update(updates)
+        .eq('id', editingRecord.id)
+        .eq('user_id', user.id)
+        .select('*')
+        .single();
+
+      if (updateError) throw updateError;
+
+      const updatedRecord = data as HealthRecord;
+
+      setRecords((previous) =>
+        previous.map((record) =>
+          record.id === updatedRecord.id
+            ? updatedRecord
+            : record
+        )
+      );
+
+      setPreviewRecord((previous) =>
+        previous?.record.id === updatedRecord.id
+          ? { ...previous, record: updatedRecord }
+          : previous
+      );
+
+      setEditingRecord(null);
+      setEditForm(initialForm);
+
+      setSuccess('Medical record details updated successfully.');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update this medical record.'
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Validate selected document.
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     setError('');
     setSuccess('');
@@ -188,7 +351,7 @@ export default function PatientHealthRecords() {
     setSelectedFile(file);
   };
 
-  // Reset upload form
+  // Reset upload form.
   const resetForm = () => {
     setForm(initialForm);
     setSelectedFile(null);
@@ -200,7 +363,7 @@ export default function PatientHealthRecords() {
     setShowForm(false);
   };
 
-  // Upload medical document
+  // Upload medical document.
   const handleUpload = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -268,15 +431,21 @@ export default function PatientHealthRecords() {
 
       if (insertError) throw insertError;
 
+      uploadedPath = null;
+
       resetForm();
       setSuccess('Medical record uploaded successfully.');
 
       await loadRecords();
     } catch (err) {
       if (uploadedPath) {
-        await supabase.storage
+        const { error: cleanupError } = await supabase.storage
           .from(BUCKET_NAME)
           .remove([uploadedPath]);
+
+        if (cleanupError) {
+          console.error('Uploaded file cleanup failed:', cleanupError);
+        }
       }
 
       setError(
@@ -289,41 +458,73 @@ export default function PatientHealthRecords() {
     }
   };
 
-  // Open document
+  // Secure document preview.
   const openRecord = async (record: HealthRecord) => {
     setError('');
+    setPreviewingId(record.id);
 
     try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+
+      if (!user || user.id !== record.user_id) {
+        throw new Error('You cannot access this document.');
+      }
+
       const { data, error: urlError } = await supabase.storage
         .from(BUCKET_NAME)
-        .createSignedUrl(record.file_path, 60);
+        .createSignedUrl(record.file_path, SIGNED_URL_DURATION);
 
       if (urlError) throw urlError;
 
       if (!data?.signedUrl) {
-        throw new Error('Unable to generate document link.');
+        throw new Error('Unable to generate document preview.');
       }
 
-      window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      setPreviewRecord({
+        record,
+        url: data.signedUrl,
+      });
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to open this document.'
+          : 'Unable to preview this document.'
       );
+    } finally {
+      setPreviewingId(null);
     }
   };
 
-  // Download document
+  // Download document.
   const downloadRecord = async (record: HealthRecord) => {
     setError('');
 
     try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+
+      if (!user || user.id !== record.user_id) {
+        throw new Error('You cannot access this document.');
+      }
+
       const { data, error: downloadError } = await supabase.storage
         .from(BUCKET_NAME)
         .download(record.file_path);
 
       if (downloadError) throw downloadError;
+
+      if (!data) {
+        throw new Error('The document could not be downloaded.');
+      }
 
       const url = URL.createObjectURL(data);
       const link = document.createElement('a');
@@ -335,7 +536,7 @@ export default function PatientHealthRecords() {
       link.click();
       link.remove();
 
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setError(
         err instanceof Error
@@ -345,7 +546,7 @@ export default function PatientHealthRecords() {
     }
   };
 
-  // Delete document
+  // Delete document.
   const deleteRecord = async (record: HealthRecord) => {
     const confirmed = window.confirm(
       `Delete "${record.title}"? This will permanently remove the uploaded document.`
@@ -391,6 +592,14 @@ export default function PatientHealthRecords() {
         previous.filter((item) => item.id !== record.id)
       );
 
+      if (previewRecord?.record.id === record.id) {
+        setPreviewRecord(null);
+      }
+
+      if (editingRecord?.id === record.id) {
+        cancelEditing();
+      }
+
       setSuccess('Health record deleted successfully.');
     } catch (err) {
       setError(
@@ -403,7 +612,7 @@ export default function PatientHealthRecords() {
     }
   };
 
-  // Live dashboard statistics
+  // Dashboard statistics.
   const recordStats = [
     {
       label: 'Total Records',
@@ -429,7 +638,7 @@ export default function PatientHealthRecords() {
     },
   ];
 
-  // Search and category filtering
+  // Search and category filtering.
   const filteredRecords = records.filter((record) => {
     const matchesCategory =
       filter === 'All' || record.category === filter;
@@ -466,6 +675,15 @@ export default function PatientHealthRecords() {
       : `${(size / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const isPdf = (record: HealthRecord) =>
+    record.file_type === 'application/pdf' ||
+    record.file_name.toLowerCase().endsWith('.pdf');
+
+  const isImage = (record: HealthRecord) =>
+    record.file_type === 'image/jpeg' ||
+    record.file_type === 'image/png' ||
+    /\.(jpg|jpeg|png)$/i.test(record.file_name);
+
   return (
     <div className="health-records-page">
       <header className="health-records-header">
@@ -486,6 +704,7 @@ export default function PatientHealthRecords() {
           className="records-add-button"
           onClick={() => {
             setShowForm(true);
+            setEditingRecord(null);
             setError('');
             setSuccess('');
           }}
@@ -510,7 +729,6 @@ export default function PatientHealthRecords() {
         </div>
       )}
 
-      {/* Dashboard statistics */}
       <div className="records-stats-grid">
         {recordStats.map((stat, index) => (
           <div
@@ -529,8 +747,144 @@ export default function PatientHealthRecords() {
         ))}
       </div>
 
-      {/* Upload form */}
-      {showForm && (
+      {editingRecord && (
+        <section className="record-upload-section">
+          <div className="record-form-header">
+            <div>
+              <h2>Edit Medical Record</h2>
+              <p>
+                Update the information for {editingRecord.file_name}.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="record-close-button"
+              onClick={cancelEditing}
+              disabled={savingEdit}
+              aria-label="Close edit form"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <form onSubmit={saveRecordChanges}>
+            <div className="record-form-grid">
+              <div className="record-field">
+                <label htmlFor="edit-record-title">
+                  Record Title *
+                </label>
+                <input
+                  id="edit-record-title"
+                  name="title"
+                  value={editForm.title}
+                  onChange={handleEditFormChange}
+                  required
+                  maxLength={150}
+                />
+              </div>
+
+              <div className="record-field">
+                <label htmlFor="edit-record-category">
+                  Category *
+                </label>
+                <select
+                  id="edit-record-category"
+                  name="category"
+                  value={editForm.category}
+                  onChange={handleEditFormChange}
+                >
+                  {categories.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="record-field">
+                <label htmlFor="edit-record-date">Record Date</label>
+                <input
+                  id="edit-record-date"
+                  type="date"
+                  name="record_date"
+                  value={editForm.record_date}
+                  onChange={handleEditFormChange}
+                />
+              </div>
+
+              <div className="record-field">
+                <label htmlFor="edit-record-doctor">Doctor Name</label>
+                <input
+                  id="edit-record-doctor"
+                  name="doctor_name"
+                  value={editForm.doctor_name}
+                  onChange={handleEditFormChange}
+                  maxLength={150}
+                />
+              </div>
+
+              <div className="record-field record-field-full">
+                <label htmlFor="edit-record-hospital">
+                  Hospital / Lab Name
+                </label>
+                <input
+                  id="edit-record-hospital"
+                  name="hospital_name"
+                  value={editForm.hospital_name}
+                  onChange={handleEditFormChange}
+                  maxLength={200}
+                />
+              </div>
+
+              <div className="record-field record-field-full">
+                <label htmlFor="edit-record-description">
+                  Description
+                </label>
+                <textarea
+                  id="edit-record-description"
+                  name="description"
+                  value={editForm.description}
+                  onChange={handleEditFormChange}
+                  rows={4}
+                  maxLength={2000}
+                />
+              </div>
+            </div>
+
+            <div className="record-form-actions">
+              <button
+                type="button"
+                className="record-cancel-button"
+                onClick={cancelEditing}
+                disabled={savingEdit}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="records-add-button"
+                disabled={savingEdit}
+              >
+                {savingEdit ? (
+                  <>
+                    <Loader2 className="records-spinner" size={18} />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save size={18} />
+                    Save Changes
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {showForm && !editingRecord && (
         <section className="record-upload-section">
           <div className="record-form-header">
             <div>
@@ -672,10 +1026,7 @@ export default function PatientHealthRecords() {
               >
                 {uploading ? (
                   <>
-                    <Loader2
-                      className="records-spinner"
-                      size={18}
-                    />
+                    <Loader2 className="records-spinner" size={18} />
                     Uploading...
                   </>
                 ) : (
@@ -690,7 +1041,6 @@ export default function PatientHealthRecords() {
         </section>
       )}
 
-      {/* Records library */}
       <section className="records-list-section">
         <div className="records-list-heading">
           <div>
@@ -739,10 +1089,7 @@ export default function PatientHealthRecords() {
 
         {loading ? (
           <div className="records-loading">
-            <Loader2
-              className="records-spinner"
-              size={30}
-            />
+            <Loader2 className="records-spinner" size={30} />
             <p>Loading medical records...</p>
           </div>
         ) : filteredRecords.length === 0 ? (
@@ -811,17 +1158,38 @@ export default function PatientHealthRecords() {
                   )}
                 </div>
 
+                {record.description && (
+                  <p className="record-description">
+                    {record.description}
+                  </p>
+                )}
+
                 <div className="record-card-footer">
                   <span>{formatSize(record.file_size)}</span>
 
                   <div className="record-card-actions">
                     <button
                       type="button"
-                      onClick={() => void openRecord(record)}
-                      title="View document"
-                      aria-label={`View ${record.title}`}
+                      onClick={() => startEditing(record)}
+                      disabled={savingEdit || deletingId === record.id}
+                      title="Edit record details"
+                      aria-label={`Edit ${record.title}`}
                     >
-                      <Eye size={17} />
+                      <Pencil size={17} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void openRecord(record)}
+                      disabled={previewingId === record.id}
+                      title="Preview document"
+                      aria-label={`Preview ${record.title}`}
+                    >
+                      {previewingId === record.id ? (
+                        <Loader2 className="records-spinner" size={17} />
+                      ) : (
+                        <Eye size={17} />
+                      )}
                     </button>
 
                     <button
@@ -842,10 +1210,7 @@ export default function PatientHealthRecords() {
                       aria-label={`Delete ${record.title}`}
                     >
                       {deletingId === record.id ? (
-                        <Loader2
-                          className="records-spinner"
-                          size={17}
-                        />
+                        <Loader2 className="records-spinner" size={17} />
                       ) : (
                         <Trash2 size={17} />
                       )}
@@ -858,9 +1223,8 @@ export default function PatientHealthRecords() {
         )}
       </section>
 
-      {/* Privacy information */}
       <div className="records-security-note">
-        <ShieldIcon />
+        <CheckCircle size={19} aria-hidden="true" />
 
         <p>
           Medical documents are stored in a private storage bucket.
@@ -868,10 +1232,79 @@ export default function PatientHealthRecords() {
           you are authorized to store.
         </p>
       </div>
+
+      {previewRecord && (
+        <div
+          className="record-preview-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${previewRecord.record.title}`}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setPreviewRecord(null);
+            }
+          }}
+        >
+          <div className="record-preview-modal">
+            <div className="record-preview-header">
+              <div>
+                <span>MEDICAL DOCUMENT</span>
+                <h2>{previewRecord.record.title}</h2>
+                <p>{previewRecord.record.file_name}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPreviewRecord(null)}
+                aria-label="Close document preview"
+                className="record-preview-close"
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            <div className="record-preview-content">
+              {isPdf(previewRecord.record) ? (
+                <iframe
+                  src={previewRecord.url}
+                  title={previewRecord.record.title}
+                  className="record-preview-pdf"
+                />
+              ) : isImage(previewRecord.record) ? (
+                <img
+                  src={previewRecord.url}
+                  alt={previewRecord.record.title}
+                  className="record-preview-image"
+                />
+              ) : (
+                <div className="record-preview-unsupported">
+                  <FileText size={40} />
+                  <h3>Preview unavailable</h3>
+                  <p>
+                    This document format cannot be previewed.
+                    Please download the document instead.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="record-preview-footer">
+              <span>
+                Private document · Temporary access link
+              </span>
+
+              <button
+                type="button"
+                onClick={() => void downloadRecord(previewRecord.record)}
+                className="records-add-button"
+              >
+                <Download size={17} />
+                Download
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
-}
-
-function ShieldIcon() {
-  return <CheckCircle size={19} aria-hidden="true" />;
 }

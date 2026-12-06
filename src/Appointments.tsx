@@ -1,974 +1,798 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CalendarDays,
   Clock,
-  MapPin,
-  Search,
   Stethoscope,
-  User,
-  Loader2,
-  CheckCircle,
-  XCircle,
   Video,
-  Hospital,
-} from 'lucide-react';
+  MapPin,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Search,
+  ClipboardList,
+  UserRound,
+  ShieldCheck,
+  ArrowRight,
+  CalendarCheck,
+  Sparkles,
+  Languages,
+  Building2,
+  IndianRupee,
+} from 'lucide-react'
 
-import { supabase } from './lib/supabase';
-import './Appointments.css';
+import { supabase } from './lib/supabase'
+import './Appointments.css'
 
-type ConsultationMode = 'Online' | 'In-person';
-
-interface Doctor {
-  id: string;
-  full_name: string;
-  department: string;
-  qualification?: string;
-  experience_years?: number;
-  hospital_name?: string;
-  city?: string;
-  state?: string;
-  consultation_fee?: number;
-  consultation_mode?: string[];
-  profile_image_url?: string;
-  languages?: string[];
-  bio?: string;
+type Doctor = {
+  id: string
+  full_name: string
+  department: string
+  qualification: string | null
+  experience_years: number | null
+  hospital_name: string | null
+  consultation_mode: string[]
+  consultation_fee: number | null
+  profile_image_url: string | null
+  bio: string | null
+  languages: string[] | null
+  city: string | null
+  state: string | null
 }
 
-interface Appointment {
-  id: string;
-  doctor_id: string;
-  patient_id: string;
-  appointment_date: string;
-  start_time: string;
-  end_time: string;
-  reason: string | null;
-  status: string;
-  consultation_mode: ConsultationMode;
-  created_at: string;
+type Availability = {
+  id: string
+  doctor_id: string
+  day_of_week: string
+  start_time: string
+  end_time: string
+  break_start: string | null
+  break_end: string | null
+  is_available: boolean
 }
 
-interface TimeSlot {
-  start: string;
-  end: string;
-  bookedCount: number;
+type Appointment = {
+  id: string
+  patient_id: string
+  doctor_id: string
+  appointment_date: string
+  start_time: string
+  end_time: string
+  reason: string | null
+  status: string
+  consultation_mode: string
+  created_at: string
 }
 
-interface Availability {
-  doctor_id: string;
-  day_of_week: string;
-  start_time: string;
-  end_time: string;
-  is_available: boolean;
+type Slot = {
+  start: string
+  end: string
+  available: boolean
 }
 
-interface SlotCount {
-  slot_start: string;
-  booked_count: number;
+const DAY_NAMES = [
+  'Sunday', 'Monday', 'Tuesday', 'Wednesday',
+  'Thursday', 'Friday', 'Saturday',
+]
+
+function toTimeMinutes(value: string): number {
+  const [hours, minutes] = value.split(':').map(Number)
+  return hours * 60 + minutes
 }
 
-const WEEK_DAYS = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
+function toTimeString(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`
+}
 
-const SLOT_CAPACITY = 10;
+function formatTime(value: string): string {
+  const [hours, minutes] = value.split(':').map(Number)
+  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString(
+    'en-IN',
+    { hour: '2-digit', minute: '2-digit', hour12: true }
+  )
+}
 
-const formatTime = (minutes: number) => {
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
+function formatDate(value: string): string {
+  if (!value) return 'Select a date'
+  return new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
 
-  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-};
+function getLocalDateString(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
-const formatDisplayTime = (time: string) => {
-  const [hours, minutes] = time.slice(0, 5).split(':').map(Number);
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const displayHours = hours % 12 || 12;
+function getDayName(dateString: string): string {
+  return DAY_NAMES[new Date(`${dateString}T00:00:00`).getDay()]
+}
 
-  return `${displayHours}:${String(minutes).padStart(2, '0')} ${period}`;
-};
+function generateSlots(
+  availability: Availability,
+  appointments: Appointment[],
+  selectedDate: string,
+  doctorId: string
+): Slot[] {
+  const slots: Slot[] = []
+  const start = toTimeMinutes(availability.start_time)
+  const end = toTimeMinutes(availability.end_time)
 
-const getLocalDateString = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+  const breakStart = availability.break_start
+    ? toTimeMinutes(availability.break_start) : null
 
-  return `${year}-${month}-${day}`;
-};
+  const breakEnd = availability.break_end
+    ? toTimeMinutes(availability.break_end) : null
 
-const Appointments = () => {
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const now = new Date()
+  const today = getLocalDateString(now)
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
 
-  const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
-  const [consultationMode, setConsultationMode] =
-    useState<ConsultationMode | ''>('');
+  for (let minute = start; minute + 10 <= end; minute += 10) {
+    const slotStart = toTimeString(minute)
+    const slotEnd = toTimeString(minute + 10)
 
-  const [availableSlots, setAvailableSlots] = useState<TimeSlot[]>([]);
-  const [reason, setReason] = useState('');
-  const [search, setSearch] = useState('');
+    const overlapsBreak =
+      breakStart !== null &&
+      breakEnd !== null &&
+      minute < breakEnd &&
+      minute + 10 > breakStart
 
-  const [loading, setLoading] = useState(true);
-  const [slotLoading, setSlotLoading] = useState(false);
-  const [booking, setBooking] = useState(false);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
+    const overlapsAppointment = appointments.some(appointment => {
+      if (
+        appointment.doctor_id !== doctorId ||
+        appointment.appointment_date !== selectedDate ||
+        !['pending', 'confirmed'].includes(appointment.status)
+      ) return false
 
-  const [message, setMessage] = useState('');
-  const [messageType, setMessageType] =
-    useState<'success' | 'error'>('success');
+      const existingStart = toTimeMinutes(appointment.start_time)
+      const existingEnd = toTimeMinutes(appointment.end_time)
 
-  const today = getLocalDateString(new Date());
+      return minute < existingEnd && minute + 10 > existingStart
+    })
 
-  const supportedModes = (doctor: Doctor): ConsultationMode[] => {
-    const modes = doctor.consultation_mode || [];
+    const isPast =
+      selectedDate < today ||
+      (selectedDate === today && minute <= currentMinutes)
 
-    return (['Online', 'In-person'] as ConsultationMode[]).filter(
-      (mode) =>
-        modes.some(
-          (availableMode) =>
-            availableMode.trim().toLowerCase() === mode.toLowerCase()
-        )
-    );
-  };
+    slots.push({
+      start: slotStart,
+      end: slotEnd,
+      available:
+        availability.is_available &&
+        !overlapsBreak &&
+        !overlapsAppointment &&
+        !isPast,
+    })
+  }
+
+  return slots
+}
+
+export default function Appointments() {
+  const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [availability, setAvailability] = useState<Availability[]>([])
+
+  const [selectedDoctor, setSelectedDoctor] = useState('')
+  const [selectedDate, setSelectedDate] = useState(getLocalDateString(new Date()))
+  const [selectedMode, setSelectedMode] = useState('Online')
+  const [selectedSlot, setSelectedSlot] = useState('')
+  const [reason, setReason] = useState('')
+  const [search, setSearch] = useState('')
+
+  const [loading, setLoading] = useState(true)
+  const [booking, setBooking] = useState(false)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  const today = getLocalDateString(new Date())
+
+  const loadDoctors = useCallback(async () => {
+    const { data, error: queryError } = await supabase
+      .from('doctors')
+      .select(`
+        id, full_name, department, qualification,
+        experience_years, hospital_name, consultation_mode,
+        consultation_fee, profile_image_url, bio, languages,
+        city, state
+      `)
+      .eq('is_verified', true)
+      .eq('is_active', true)
+      .eq('review_status', 'approved')
+      .order('full_name')
+
+    if (queryError) throw queryError
+
+    const loadedDoctors = (data ?? []) as Doctor[]
+    setDoctors(loadedDoctors)
+
+    if (loadedDoctors.length && !loadedDoctors.some(d => d.id === selectedDoctor)) {
+      setSelectedDoctor(loadedDoctors[0].id)
+    }
+  }, [selectedDoctor])
+
+  const loadAppointments = useCallback(async () => {
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser()
+
+    if (userError) throw userError
+    if (!userData.user) throw new Error('Please sign in to view appointments.')
+
+    const { data, error: queryError } = await supabase
+      .from('appointments')
+      .select(`
+        id, patient_id, doctor_id, appointment_date,
+        start_time, end_time, reason, status,
+        consultation_mode, created_at
+      `)
+      .eq('patient_id', userData.user.id)
+      .order('appointment_date', { ascending: true })
+      .order('start_time', { ascending: true })
+
+    if (queryError) throw queryError
+    setAppointments((data ?? []) as Appointment[])
+  }, [])
+
+  const loadAvailability = useCallback(async () => {
+    if (!selectedDoctor) {
+      setAvailability([])
+      return
+    }
+
+    const { data, error: queryError } = await supabase
+      .from('doctor_availability')
+      .select(`
+        id, doctor_id, day_of_week, start_time, end_time,
+        break_start, break_end, is_available
+      `)
+      .eq('doctor_id', selectedDoctor)
+
+    if (queryError) throw queryError
+    setAvailability((data ?? []) as Availability[])
+  }, [selectedDoctor])
+
+  const refreshData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+
+    try {
+      await Promise.all([
+        loadDoctors(),
+        loadAppointments(),
+        loadAvailability(),
+      ])
+    } catch (err) {
+      console.error('Appointment loading failed:', err)
+      setError(err instanceof Error ? err.message : 'Unable to load appointments.')
+    } finally {
+      setLoading(false)
+    }
+  }, [loadDoctors, loadAppointments, loadAvailability])
 
   useEffect(() => {
-    loadInitialData();
-  }, []);
+    void refreshData()
+  }, [refreshData])
 
-  const showMessage = (
-    text: string,
-    type: 'success' | 'error'
-  ) => {
-    setMessage(text);
-    setMessageType(type);
-  };
+  useEffect(() => {
+    setSelectedSlot('')
+    setError('')
 
-  const loadInitialData = async () => {
-    setLoading(true);
+    void loadAvailability().catch(err => {
+      console.error('Availability loading failed:', err)
+      setError('Unable to load doctor availability.')
+    })
+  }, [selectedDoctor, loadAvailability])
 
-    try {
-      const { data: doctorData, error: doctorError } = await supabase
-        .from('doctors')
-        .select('*')
-        .eq('is_verified', true)
-        .eq('is_active', true)
-        .order('full_name');
+  const doctor = doctors.find(item => item.id === selectedDoctor)
 
-      if (doctorError) throw doctorError;
+  const selectedAvailability = availability.find(
+    item =>
+      item.is_available &&
+      item.day_of_week.trim().toLowerCase() ===
+        getDayName(selectedDate).toLowerCase()
+  )
 
-      setDoctors((doctorData || []) as Doctor[]);
+  const slots = useMemo(() => {
+    if (!selectedAvailability || !selectedDoctor) return []
 
-      await loadAppointments();
-    } catch (error) {
-      console.error('Loading error:', error);
-      showMessage('Unable to load appointment information.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+    return generateSlots(
+      selectedAvailability,
+      appointments,
+      selectedDate,
+      selectedDoctor
+    )
+  }, [selectedAvailability, appointments, selectedDate, selectedDoctor])
 
-  const loadAppointments = async () => {
-    const { data: userData, error: userError } =
-      await supabase.auth.getUser();
+  const filteredAppointments = appointments.filter(appointment => {
+    const doctorName =
+      doctors.find(item => item.id === appointment.doctor_id)?.full_name || ''
+    return doctorName.toLowerCase().includes(search.toLowerCase())
+  })
 
-    if (userError) throw userError;
+  const handleBooking = async () => {
+    setError('')
+    setMessage('')
 
-    const user = userData.user;
-
-    if (!user) {
-      setAppointments([]);
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('appointments')
-      .select('*')
-      .eq('patient_id', user.id)
-      .order('appointment_date', { ascending: false });
-
-    if (error) throw error;
-
-    setAppointments((data || []) as Appointment[]);
-  };
-
-  // Load the doctor's working hours and booking counts.
-  const loadAvailableSlots = async (
-    doctor: Doctor,
-    date: string
-  ) => {
-    setSlotLoading(true);
-    setAvailableSlots([]);
-
-    try {
-      const selectedDateObject = new Date(`${date}T12:00:00`);
-      const dayName = WEEK_DAYS[selectedDateObject.getDay()];
-
-      const { data: availabilityData, error: availabilityError } =
-        await supabase
-          .from('doctor_availability')
-          .select('*')
-          .eq('doctor_id', doctor.id)
-          .eq('day_of_week', dayName)
-          .eq('is_available', true);
-
-      if (availabilityError) throw availabilityError;
-
-      const availability = (availabilityData || []) as Availability[];
-
-      if (availability.length === 0) {
-        setAvailableSlots([]);
-        return;
-      }
-
-      // Secure function returns counts across all patients.
-      const { data: countData, error: countError } = await supabase.rpc(
-        'get_doctor_slot_counts',
-        {
-          p_doctor_id: doctor.id,
-          p_appointment_date: date,
-        }
-      );
-
-      if (countError) throw countError;
-
-      const bookedCounts = new Map<string, number>();
-
-      ((countData || []) as SlotCount[]).forEach((item) => {
-        bookedCounts.set(
-          item.slot_start.slice(0, 5),
-          Number(item.booked_count)
-        );
-      });
-
-      const now = new Date();
-      const generatedSlots: TimeSlot[] = [];
-      const addedSlots = new Set<string>();
-
-      for (const schedule of availability) {
-        const [startHour, startMinute] = schedule.start_time
-          .slice(0, 5)
-          .split(':')
-          .map(Number);
-
-        const [endHour, endMinute] = schedule.end_time
-          .slice(0, 5)
-          .split(':')
-          .map(Number);
-
-        const scheduleStart = startHour * 60 + startMinute;
-        const scheduleEnd = endHour * 60 + endMinute;
-
-        for (
-          let minutes = scheduleStart;
-          minutes + 30 <= scheduleEnd;
-          minutes += 30
-        ) {
-          const slotStart = formatTime(minutes);
-          const slotEnd = formatTime(minutes + 30);
-
-          if (addedSlots.has(slotStart)) continue;
-
-          if (date === today) {
-            const currentMinutes =
-              now.getHours() * 60 + now.getMinutes();
-
-            if (minutes <= currentMinutes) continue;
-          }
-
-          addedSlots.add(slotStart);
-
-          generatedSlots.push({
-            start: slotStart,
-            end: slotEnd,
-            bookedCount: bookedCounts.get(slotStart) || 0,
-          });
-        }
-      }
-
-      generatedSlots.sort((a, b) =>
-        a.start.localeCompare(b.start)
-      );
-
-      setAvailableSlots(generatedSlots);
-    } catch (error) {
-      console.error('Slot loading error:', error);
-      showMessage('Unable to load available time slots.', 'error');
-      setAvailableSlots([]);
-    } finally {
-      setSlotLoading(false);
-    }
-  };
-
-  const handleDoctorSelect = (doctor: Doctor) => {
-    const modes = supportedModes(doctor);
-
-    setSelectedDoctor(doctor);
-    setSelectedDate('');
-    setSelectedSlot(null);
-    setAvailableSlots([]);
-    setConsultationMode(modes[0] || '');
-    setReason('');
-    setMessage('');
-  };
-
-  const handleDateChange = async (date: string) => {
-    setSelectedDate(date);
-    setSelectedSlot(null);
-    setAvailableSlots([]);
-
-    if (!selectedDoctor || !date) return;
-
-    if (date < today) {
-      showMessage('Please select today or a future date.', 'error');
-      return;
+    if (!selectedDoctor || !selectedSlot || !doctor) {
+      setError('Please select a doctor and an available time slot.')
+      return
     }
 
-    await loadAvailableSlots(selectedDoctor, date);
-  };
-
-  const handleBooking = async (
-    event: React.FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault();
-
-    if (
-      !selectedDoctor ||
-      !selectedDate ||
-      !selectedSlot ||
-      !consultationMode
-    ) {
-      showMessage(
-        'Please select consultation mode, date and time slot.',
-        'error'
-      );
-      return;
+    if (!doctor.consultation_mode?.includes(selectedMode)) {
+      setError('This doctor does not support the selected consultation mode.')
+      return
     }
 
-    if (!supportedModes(selectedDoctor).includes(consultationMode)) {
-      showMessage(
-        'This doctor does not offer the selected consultation mode.',
-        'error'
-      );
-      return;
+    if (!reason.trim()) {
+      setError('Please enter the reason for your appointment.')
+      return
     }
 
-    setBooking(true);
-    setMessage('');
+    if (reason.trim().length > 1000) {
+      setError('Appointment reason must be 1000 characters or fewer.')
+      return
+    }
+
+    const slot = slots.find(item => item.start === selectedSlot)
+
+    if (!slot?.available) {
+      setError('This slot is no longer available. Please refresh and choose another.')
+      return
+    }
+
+    setBooking(true)
 
     try {
       const { data: userData, error: userError } =
-        await supabase.auth.getUser();
+        await supabase.auth.getUser()
 
-      if (userError) throw userError;
-
-      const user = userData.user;
-
-      if (!user) {
-        throw new Error('Please log in to book an appointment.');
+      if (userError) throw userError
+      if (!userData.user) {
+        throw new Error('Your session has expired. Please sign in again.')
       }
 
-      // Refresh the selected slot's count before submitting.
-      const { data: latestCounts, error: countError } =
-        await supabase.rpc('get_doctor_slot_counts', {
-          p_doctor_id: selectedDoctor.id,
-          p_appointment_date: selectedDate,
-        });
-
-      if (countError) throw countError;
-
-      const currentSlot = ((latestCounts || []) as SlotCount[]).find(
-        (item) =>
-          item.slot_start.slice(0, 5) === selectedSlot.start
-      );
-
-      const currentCount = Number(currentSlot?.booked_count || 0);
-
-      if (currentCount >= SLOT_CAPACITY) {
-        setSelectedSlot(null);
-        await loadAvailableSlots(selectedDoctor, selectedDate);
-
-        throw new Error(
-          'This slot is full. Please select another available slot.'
-        );
-      }
-
-      const { error } = await supabase
+      const { error: insertError } = await supabase
         .from('appointments')
         .insert({
-          patient_id: user.id,
-          doctor_id: selectedDoctor.id,
+          patient_id: userData.user.id,
+          doctor_id: selectedDoctor,
           appointment_date: selectedDate,
-          start_time: selectedSlot.start,
-          end_time: selectedSlot.end,
-          consultation_mode: consultationMode,
-          reason: reason.trim() || null,
+          start_time: slot.start,
+          end_time: slot.end,
+          consultation_mode: selectedMode,
+          reason: reason.trim(),
           status: 'pending',
-        });
+        })
 
-      if (error) {
-        if (
-          error.message.toLowerCase().includes('slot is full') ||
-          error.message.toLowerCase().includes('capacity')
-        ) {
-          throw new Error(
-            'This slot is full. Please select another available slot.'
-          );
-        }
+      if (insertError) throw insertError
 
-        throw error;
-      }
+      setMessage('Appointment request submitted successfully. The doctor must confirm it.')
+      setSelectedSlot('')
+      setReason('')
 
-      showMessage(
-        `${consultationMode} appointment request submitted successfully!`,
-        'success'
-      );
+      await Promise.all([loadAppointments(), loadAvailability()])
+    } catch (err) {
+      console.error('Appointment booking failed:', err)
+      setError(err instanceof Error ? err.message : 'Booking failed. Please try another slot.')
 
-      setSelectedSlot(null);
-      setReason('');
-
-      await loadAppointments();
-      await loadAvailableSlots(selectedDoctor, selectedDate);
-    } catch (error) {
-      console.error('Booking error:', error);
-
-      showMessage(
-        error instanceof Error
-          ? error.message
-          : 'Unable to book appointment.',
-        'error'
-      );
+      await Promise.all([
+        loadAppointments(),
+        loadAvailability(),
+      ]).catch(() => undefined)
     } finally {
-      setBooking(false);
+      setBooking(false)
     }
-  };
+  }
 
-  const handleCancelAppointment = async (appointmentId: string) => {
-    const confirmed = window.confirm(
-      'Are you sure you want to cancel this appointment?'
-    );
+  const handleCancel = async (appointment: Appointment) => {
+    if (!window.confirm('Are you sure you want to cancel this appointment?')) return
 
-    if (!confirmed) return;
-
-    setCancellingId(appointmentId);
-    setMessage('');
+    setError('')
+    setMessage('')
+    setCancellingId(appointment.id)
 
     try {
-      const { error } = await supabase.rpc(
-        'patient_cancel_appointment',
-        {
-          p_appointment_id: appointmentId,
-        }
-      );
+      const { error: updateError } = await supabase
+        .from('appointments')
+        .update({ status: 'cancelled' })
+        .eq('id', appointment.id)
+        .eq('patient_id', appointment.patient_id)
+        .in('status', ['pending', 'confirmed'])
 
-      if (error) throw error;
+      if (updateError) throw updateError
 
-      showMessage('Appointment cancelled successfully.', 'success');
-
-      await loadAppointments();
-
-      if (selectedDoctor && selectedDate) {
-        await loadAvailableSlots(selectedDoctor, selectedDate);
-      }
-    } catch (error) {
-      console.error('Cancellation error:', error);
-
-      showMessage(
-        error instanceof Error
-          ? error.message
-          : 'Unable to cancel appointment.',
-        'error'
-      );
+      setMessage('Appointment cancellation request processed.')
+      await Promise.all([loadAppointments(), loadAvailability()])
+    } catch (err) {
+      console.error('Appointment cancellation failed:', err)
+      setError(err instanceof Error ? err.message : 'Unable to cancel this appointment.')
     } finally {
-      setCancellingId(null);
+      setCancellingId(null)
     }
-  };
+  }
 
-  const filteredDoctors = doctors.filter((doctor) => {
-    const searchText = search.toLowerCase();
+  const getDoctorName = (doctorId: string) =>
+    doctors.find(item => item.id === doctorId)?.full_name || 'Doctor'
 
-    return (
-      doctor.full_name.toLowerCase().includes(searchText) ||
-      doctor.department.toLowerCase().includes(searchText) ||
-      (doctor.hospital_name || '').toLowerCase().includes(searchText)
-    );
-  });
+  const availableCount = slots.filter(slot => slot.available).length
+
+  const activeCount = appointments.filter(a =>
+    ['pending', 'confirmed'].includes(a.status)
+  ).length
 
   if (loading) {
     return (
-      <div className="yd-appointments-loading">
-        <Loader2 className="spin" size={35} />
-        <p>Loading appointments...</p>
+      <div className="appointment-loading">
+        <div className="loading-logo"><Stethoscope size={28} /></div>
+        <RefreshCw className="spin" size={20} />
+        <p>Preparing your YDHYA appointment workspace...</p>
       </div>
-    );
+    )
   }
 
   return (
-    <div className="yd-appointments">
-      <div className="yd-appointments-heading">
-        <div>
-          <span className="yd-appointments-eyebrow">
-            BAVYESH'S YDHYA
-          </span>
-          <h1>Appointments</h1>
-          <p>Find doctors and book your consultation.</p>
+    <div className="appointments-page">
+      <header className="appointment-hero">
+        <div className="hero-copy">
+          <div className="hero-eyebrow">
+            <span className="eyebrow-dot" />
+            YDHYA CARE
+            <span className="eyebrow-divider">/</span>
+            PATIENT SERVICES
+          </div>
+          <h1>Your health deserves<br /><span>the right care.</span></h1>
+          <p>Discover verified doctors and request a consultation with confidence.</p>
+
+          <div className="hero-trust">
+            <span><ShieldCheck size={16} /> Verified doctors</span>
+            <span><CalendarCheck size={16} /> Easy scheduling</span>
+          </div>
         </div>
-        <CalendarDays size={38} />
+
+        <div className="hero-art">
+          <div className="hero-circle hero-circle-one" />
+          <div className="hero-circle hero-circle-two" />
+          <div className="hero-medical-icon"><Stethoscope size={76} strokeWidth={1.2} /></div>
+          <div className="hero-floating-card">
+            <span className="floating-icon"><CheckCircle2 size={19} /></span>
+            <div><strong>Care, made simpler</strong><small>Your appointment journey starts here</small></div>
+          </div>
+          <Sparkles className="hero-sparkle" size={24} />
+        </div>
+      </header>
+
+      <div className="appointment-stats">
+        <div className="stat-card">
+          <span className="stat-icon teal"><Stethoscope size={20} /></span>
+          <div><strong>{doctors.length}</strong><small>Verified doctors</small></div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon blue"><CalendarDays size={20} /></span>
+          <div><strong>{appointments.length}</strong><small>Total appointments</small></div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon green"><CheckCircle2 size={20} /></span>
+          <div><strong>{activeCount}</strong><small>Active requests</small></div>
+        </div>
+        <button type="button" className="refresh-modern" onClick={() => void refreshData()}>
+          <RefreshCw size={17} /> Refresh data
+        </button>
       </div>
 
-      {message && (
-        <div className={`yd-appointment-message ${messageType}`}>
-          {messageType === 'success' ? (
-            <CheckCircle size={19} />
-          ) : (
-            <XCircle size={19} />
-          )}
-          <span>{message}</span>
+      {error && (
+        <div className="appointment-alert error" role="alert">
+          <XCircle size={19} /><span>{error}</span>
         </div>
       )}
 
-      {/* DOCTOR DIRECTORY */}
-      <section className="yd-appointment-section">
-        <div className="yd-appointment-section-heading">
-          <div>
-            <h2>
-              <Stethoscope size={21} />
-              Find a Doctor
-            </h2>
-            <p>Select a verified doctor to book an appointment.</p>
-          </div>
-
-          <div className="yd-doctor-search">
-            <Search size={17} />
-            <input
-              type="text"
-              placeholder="Search doctors..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+      {message && (
+        <div className="appointment-alert success" role="status">
+          <CheckCircle2 size={19} /><span>{message}</span>
         </div>
+      )}
 
-        {filteredDoctors.length === 0 ? (
-          <div className="yd-appointment-empty">
-            <Stethoscope size={30} />
-            <p>No approved doctors found.</p>
-          </div>
-        ) : (
-          <div className="yd-booking-doctor-grid">
-            {filteredDoctors.map((doctor) => {
-              const modes = supportedModes(doctor);
-
-              return (
-                <div
-                  key={doctor.id}
-                  className={`yd-booking-doctor-card ${
-                    selectedDoctor?.id === doctor.id ? 'selected' : ''
-                  }`}
-                >
-                  <div className="yd-booking-doctor-top">
-                    {doctor.profile_image_url ? (
-                      <img
-                        src={doctor.profile_image_url}
-                        alt={doctor.full_name}
-                      />
-                    ) : (
-                      <div className="yd-booking-doctor-avatar">
-                        <User size={25} />
-                      </div>
-                    )}
-
-                    <div>
-                      <h3>{doctor.full_name}</h3>
-                      <p>{doctor.department}</p>
-                    </div>
-                  </div>
-
-                  {doctor.qualification && (
-                    <p className="yd-booking-qualification">
-                      {doctor.qualification}
-                    </p>
-                  )}
-
-                  <div className="yd-booking-doctor-detail">
-                    <Clock size={15} />
-                    {doctor.experience_years || 0} years experience
-                  </div>
-
-                  {doctor.hospital_name && (
-                    <div className="yd-booking-doctor-detail">
-                      <MapPin size={15} />
-                      {doctor.hospital_name}
-                    </div>
-                  )}
-
-                  {doctor.consultation_fee != null && (
-                    <div className="yd-booking-doctor-detail">
-                      Consultation fee: ₹{doctor.consultation_fee}
-                    </div>
-                  )}
-
-                  <div className="yd-doctor-mode-list">
-                    {modes.map((mode) => (
-                      <span key={mode} className="yd-mode-tag">
-                        {mode === 'Online' ? (
-                          <Video size={13} />
-                        ) : (
-                          <Hospital size={13} />
-                        )}
-                        {mode}
-                      </span>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    className="yd-select-doctor"
-                    onClick={() => handleDoctorSelect(doctor)}
-                    disabled={modes.length === 0}
-                  >
-                    {selectedDoctor?.id === doctor.id
-                      ? 'Selected'
-                      : 'Book Appointment'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* BOOKING FORM */}
-      {selectedDoctor && (
-        <section className="yd-appointment-section yd-booking-form-section">
-          <div className="yd-appointment-section-heading">
-            <div>
-              <h2>
-                <CalendarDays size={21} />
-                Book Your Appointment
-              </h2>
-              <p>
-                Selected doctor:{' '}
-                <strong>{selectedDoctor.full_name}</strong>
-              </p>
+      <div className="appointment-content-grid">
+        <main className="booking-main">
+          <section className="booking-card">
+            <div className="card-heading">
+              <div className="heading-icon"><CalendarCheck size={22} /></div>
+              <div>
+                <span className="card-kicker">GET STARTED</span>
+                <h2>Book your appointment</h2>
+                <p>Choose a specialist and find a time that works for you.</p>
+              </div>
             </div>
-          </div>
 
-          <form className="yd-booking-form" onSubmit={handleBooking}>
-            {/* CONSULTATION MODE */}
-            <div className="yd-consultation-mode-field">
-              <label>Choose Consultation Mode</label>
-
-              <div className="yd-consultation-mode-grid">
-                {supportedModes(selectedDoctor).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={`yd-consultation-mode-card ${
-                      consultationMode === mode ? 'selected' : ''
-                    }`}
-                    onClick={() => setConsultationMode(mode)}
-                  >
-                    {mode === 'Online' ? (
-                      <Video size={25} />
-                    ) : (
-                      <Hospital size={25} />
-                    )}
-
-                    <strong>
-                      {mode === 'Online'
-                        ? 'Online Consultation'
-                        : 'In-person Visit'}
-                    </strong>
-
-                    <span>
-                      {mode === 'Online'
-                        ? 'Consult through video call'
-                        : 'Visit the doctor at the clinic'}
-                    </span>
-
-                    {consultationMode === mode && (
-                      <CheckCircle size={17} />
-                    )}
-                  </button>
-                ))}
+            <div className="form-section">
+              <div className="section-heading">
+                <span className="step-number">01</span>
+                <div><h3>Choose your doctor</h3><p>Select from our approved specialists.</p></div>
               </div>
 
-              {consultationMode === 'In-person' && (
-                <div className="yd-consultation-location">
-                  <MapPin size={17} />
-                  <div>
-                    <strong>Clinic / Hospital</strong>
-                    <p>
-                      {selectedDoctor.hospital_name ||
-                        'Hospital details not yet provided'}
-                      {selectedDoctor.city
-                        ? `, ${selectedDoctor.city}`
-                        : ''}
-                      {selectedDoctor.state
-                        ? `, ${selectedDoctor.state}`
-                        : ''}
-                    </p>
-                    {!selectedDoctor.hospital_name && (
-                      <small>
-                        Contact the doctor to confirm the clinic location
-                        before visiting.
-                      </small>
-                    )}
-                  </div>
-                </div>
-              )}
+              <label className="modern-label" htmlFor="doctor-select">Available specialists</label>
+              <select
+                id="doctor-select"
+                className="modern-select"
+                value={selectedDoctor}
+                onChange={event => {
+                  setSelectedDoctor(event.target.value)
+                  setSelectedSlot('')
+                }}
+              >
+                {doctors.length === 0 && <option value="">No approved doctors available</option>}
+                {doctors.map(item => (
+                  <option key={item.id} value={item.id}>
+                    Dr. {item.full_name} — {item.department}
+                  </option>
+                ))}
+              </select>
 
-              {consultationMode === 'Online' && (
-                <div className="yd-consultation-location">
-                  <Video size={17} />
-                  <div>
-                    <strong>Online Video Consultation</strong>
-                    <p>
-                      Meeting details will be provided separately after
-                      the appointment is confirmed.
-                    </p>
+              {doctor && (
+                <div className="doctor-profile-card">
+                  <div className="doctor-profile-top">
+                    <div className="doctor-photo">
+                      {doctor.profile_image_url
+                        ? <img src={doctor.profile_image_url} alt={doctor.full_name} />
+                        : <UserRound size={34} />}
+                      <span className="verified-mark"><CheckCircle2 size={14} /></span>
+                    </div>
+                    <div className="doctor-main-info">
+                      <span className="doctor-verified"><ShieldCheck size={13} /> VERIFIED SPECIALIST</span>
+                      <h3>Dr. {doctor.full_name}</h3>
+                      <p>{doctor.department}</p>
+                    </div>
+                    <div className="doctor-fee">
+                      <small>CONSULTATION</small>
+                      <strong>{doctor.consultation_fee !== null
+                        ? `₹${Number(doctor.consultation_fee).toLocaleString('en-IN')}`
+                        : 'Not listed'}</strong>
+                    </div>
                   </div>
+
+                  <div className="doctor-meta">
+                    {doctor.qualification && <span><Stethoscope size={14} /> {doctor.qualification}</span>}
+                    {doctor.experience_years !== null && <span><Sparkles size={14} /> {doctor.experience_years} years experience</span>}
+                    {doctor.hospital_name && <span><Building2 size={14} /> {doctor.hospital_name}</span>}
+                    {(doctor.city || doctor.state) && <span><MapPin size={14} /> {[doctor.city, doctor.state].filter(Boolean).join(', ')}</span>}
+                    {!!doctor.languages?.length && <span><Languages size={14} /> {doctor.languages.join(', ')}</span>}
+                  </div>
+
+                  {doctor.bio && <p className="doctor-bio">{doctor.bio}</p>}
                 </div>
               )}
             </div>
 
-            <label>
-              Select Appointment Date
-              <input
-                type="date"
-                value={selectedDate}
-                min={today}
-                onChange={(event) =>
-                  handleDateChange(event.target.value)
-                }
-                required
-              />
-            </label>
+            <div className="form-section">
+              <div className="section-heading">
+                <span className="step-number">02</span>
+                <div><h3>Consultation preference</h3><p>Choose how you'd like to meet your doctor.</p></div>
+              </div>
 
-            <div className="yd-booking-reason">
-              <label>Available 30-Minute Time Slots</label>
+              <div className="mode-cards">
+                {[
+                  { name: 'Online', icon: Video, description: 'Consult remotely' },
+                  { name: 'In-person', icon: MapPin, description: 'Visit the clinic' },
+                ].filter(item => doctor?.consultation_mode?.includes(item.name)).map(item => {
+                  const Icon = item.icon
+                  const active = selectedMode === item.name
 
-              {slotLoading ? (
-                <div className="yd-appointment-empty">
-                  <Loader2 className="spin" size={24} />
-                  <p>Checking available slots...</p>
-                </div>
-              ) : !selectedDate ? (
-                <div className="yd-appointment-empty">
-                  <CalendarDays size={25} />
-                  <p>Select a date to view available slots.</p>
-                </div>
-              ) : availableSlots.length === 0 ? (
-                <div className="yd-appointment-empty">
-                  <Clock size={25} />
-                  <p>No available 30-minute slots for this date.</p>
+                  return (
+                    <button
+                      type="button"
+                      key={item.name}
+                      className={`mode-card ${active ? 'active' : ''}`}
+                      onClick={() => setSelectedMode(item.name)}
+                    >
+                      <span className="mode-icon"><Icon size={22} /></span>
+                      <span className="mode-copy"><strong>{item.name}</strong><small>{item.description}</small></span>
+                      <span className="mode-radio">{active && <span />}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="form-section">
+              <div className="section-heading">
+                <span className="step-number">03</span>
+                <div><h3>Select date and time</h3><p>Choose an available appointment slot.</p></div>
+              </div>
+
+              <label className="modern-label" htmlFor="appointment-date">Appointment date</label>
+              <div className="date-field">
+                <CalendarDays size={19} />
+                <input
+                  id="appointment-date"
+                  type="date"
+                  min={today}
+                  value={selectedDate}
+                  onChange={event => {
+                    setSelectedDate(event.target.value)
+                    setSelectedSlot('')
+                  }}
+                />
+              </div>
+
+              <div className="slot-header">
+                <div><strong>Available time slots</strong><span>{formatDate(selectedDate)}</span></div>
+                <span className="slots-count">{availableCount} available</span>
+              </div>
+
+              {!selectedAvailability ? (
+                <div className="no-slots">
+                  <CalendarDays size={30} />
+                  <strong>No availability on this day</strong>
+                  <span>Please choose another date.</span>
                 </div>
               ) : (
                 <>
-                  <div className="yd-slot-grid">
-                    {availableSlots.map((slot) => {
-                      const isFull =
-                        slot.bookedCount >= SLOT_CAPACITY;
-
-                      return (
-                        <button
-                          key={`${slot.start}-${slot.end}`}
-                          type="button"
-                          disabled={isFull}
-                          className={`yd-slot-button ${
-                            selectedSlot?.start === slot.start
-                              ? 'selected'
-                              : ''
-                          } ${isFull ? 'full' : ''}`}
-                          onClick={() => setSelectedSlot(slot)}
-                        >
-                          <strong>
-                            {formatDisplayTime(slot.start)}
-                          </strong>
-
-                          <small>
-                            {isFull
-                              ? 'FULL · 10/10'
-                              : `${slot.bookedCount}/10 booked · ${
-                                  SLOT_CAPACITY - slot.bookedCount
-                                } available`}
-                          </small>
-                        </button>
-                      );
-                    })}
+                  <div className="slot-legend">
+                    <span><i className="legend-available" /> Available</span>
+                    <span><i className="legend-booked" /> Unavailable</span>
+                    <span><i className="legend-selected" /> Selected</span>
                   </div>
 
-                  <p className="yd-slot-capacity-note">
-                    Each 30-minute slot accepts a maximum of 10 patients.
-                  </p>
+                  {slots.length === 0 ? (
+                    <div className="no-slots">No time slots configured for this day.</div>
+                  ) : (
+                    <div className="slot-grid">
+                      {slots.map(slot => (
+                        <button
+                          type="button"
+                          key={slot.start}
+                          disabled={!slot.available}
+                          className={[
+                            'time-slot',
+                            !slot.available ? 'slot-disabled' : '',
+                            selectedSlot === slot.start ? 'slot-selected' : '',
+                          ].join(' ')}
+                          onClick={() => setSelectedSlot(slot.start)}
+                        >
+                          {formatTime(slot.start)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="slot-note">Each appointment is 10 minutes. Breaks and existing bookings are excluded.</p>
                 </>
               )}
-
-              {selectedSlot && (
-                <p>
-                  Selected: {formatDisplayTime(selectedSlot.start)}
-                  {' – '}
-                  {formatDisplayTime(selectedSlot.end)}
-                </p>
-              )}
             </div>
 
-            <label className="yd-booking-reason">
-              Appointment Reason
+            <div className="form-section reason-section">
+              <div className="section-heading">
+                <span className="step-number">04</span>
+                <div><h3>Reason for consultation</h3><p>Share a brief note to help the doctor prepare.</p></div>
+              </div>
+              <label className="modern-label" htmlFor="appointment-reason">Your message</label>
               <textarea
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                id="appointment-reason"
+                rows={4}
+                maxLength={1000}
                 placeholder="Briefly describe the reason for your visit..."
-                rows={3}
+                value={reason}
+                onChange={event => setReason(event.target.value)}
               />
-            </label>
-
-            <div className="yd-booking-actions">
-              <button
-                type="button"
-                className="yd-booking-cancel"
-                onClick={() => {
-                  setSelectedDoctor(null);
-                  setSelectedDate('');
-                  setSelectedSlot(null);
-                  setConsultationMode('');
-                  setAvailableSlots([]);
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                className="yd-booking-submit"
-                disabled={
-                  booking ||
-                  slotLoading ||
-                  !selectedSlot ||
-                  !selectedDate ||
-                  !consultationMode
-                }
-              >
-                {booking ? (
-                  <>
-                    <Loader2 className="spin" size={17} />
-                    Booking...
-                  </>
-                ) : (
-                  'Book Appointment'
-                )}
-              </button>
+              <div className="reason-count">{reason.length}/1000 characters</div>
             </div>
-          </form>
-        </section>
-      )}
+          </section>
 
-      {/* MY APPOINTMENTS */}
-      <section className="yd-appointment-section">
-        <div className="yd-appointment-section-heading">
-          <div>
-            <h2>
-              <CalendarDays size={21} />
-              My Appointments
-            </h2>
-            <p>View and manage your appointment requests.</p>
-          </div>
-        </div>
+          <section className="history-section">
+            <div className="history-heading">
+              <div>
+                <span className="card-kicker">YOUR ACTIVITY</span>
+                <h2>My appointments</h2>
+                <p>Track your requests and consultation history.</p>
+              </div>
+              <div className="history-search">
+                <Search size={17} />
+                <input
+                  aria-label="Search appointments by doctor"
+                  placeholder="Search doctor..."
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                />
+              </div>
+            </div>
 
-        {appointments.length === 0 ? (
-          <div className="yd-appointment-empty">
-            <CalendarDays size={30} />
-            <p>You haven't booked any appointments yet.</p>
-          </div>
-        ) : (
-          <div className="yd-appointment-list">
-            {appointments.map((appointment) => {
-              const doctor = doctors.find(
-                (item) => item.id === appointment.doctor_id
-              );
-
-              return (
-                <div
-                  key={appointment.id}
-                  className="yd-appointment-list-card"
-                >
-                  <div>
-                    <strong>
-                      {doctor?.full_name || 'Doctor'}
-                    </strong>
-
-                    <p>{doctor?.department || 'Consultation'}</p>
-
-                    <small>
-                      Date: {appointment.appointment_date}
-                    </small>
-
-                    <small>
-                      Time: {formatDisplayTime(appointment.start_time)}
-                      {' – '}
-                      {formatDisplayTime(appointment.end_time)}
-                    </small>
-
-                    <small className="yd-appointment-mode">
-                      {appointment.consultation_mode === 'Online' ? (
-                        <Video size={14} />
-                      ) : (
-                        <Hospital size={14} />
+            {filteredAppointments.length === 0 ? (
+              <div className="appointment-empty">
+                <CalendarDays size={34} />
+                <h3>No appointments found</h3>
+                <p>Your appointment history will appear here.</p>
+              </div>
+            ) : (
+              <div className="appointment-history-list">
+                {filteredAppointments.map(appointment => (
+                  <article className="appointment-history-card" key={appointment.id}>
+                    <div className="history-doctor-icon"><Stethoscope size={22} /></div>
+                    <div className="history-details">
+                      <h3>Dr. {getDoctorName(appointment.doctor_id)}</h3>
+                      <div className="history-meta">
+                        <span><CalendarDays size={14} /> {formatDate(appointment.appointment_date)}</span>
+                        <span><Clock size={14} /> {formatTime(appointment.start_time)} – {formatTime(appointment.end_time)}</span>
+                        <span>{appointment.consultation_mode === 'Online' ? <Video size={14} /> : <MapPin size={14} />}{appointment.consultation_mode}</span>
+                      </div>
+                      {appointment.reason && <p className="history-reason">Reason: {appointment.reason}</p>}
+                    </div>
+                    <div className="history-actions">
+                      <span className={`appointment-status status-${appointment.status}`}>
+                        {appointment.status}
+                      </span>
+                      {['pending', 'confirmed'].includes(appointment.status) && (
+                        <button
+                          type="button"
+                          className="cancel-appointment-button"
+                          disabled={cancellingId === appointment.id}
+                          onClick={() => void handleCancel(appointment)}
+                        >
+                          {cancellingId === appointment.id ? 'Cancelling...' : 'Cancel'}
+                        </button>
                       )}
-                      Consultation:{' '}
-                      {appointment.consultation_mode || 'Not specified'}
-                    </small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
 
-                    {appointment.consultation_mode === 'In-person' && (
-                      <small>
-                        Location:{' '}
-                        {doctor?.hospital_name ||
-                          'Contact doctor for location'}
-                        {doctor?.city ? `, ${doctor.city}` : ''}
-                      </small>
-                    )}
+        <aside className="booking-sidebar">
+          <div className="summary-card">
+            <div className="summary-top">
+              <span className="summary-icon"><ClipboardList size={22} /></span>
+              <div><span>BOOKING OVERVIEW</span><h3>Your summary</h3></div>
+            </div>
 
-                    {appointment.reason && (
-                      <small>Reason: {appointment.reason}</small>
-                    )}
+            <div className="summary-doctor">
+              <div className="summary-avatar">
+                {doctor?.profile_image_url
+                  ? <img src={doctor.profile_image_url} alt="" />
+                  : <UserRound size={25} />}
+              </div>
+              <div><strong>{doctor ? `Dr. ${doctor.full_name}` : 'Choose a doctor'}</strong><small>{doctor?.department || 'Specialist'}</small></div>
+            </div>
 
-                    {appointment.status === 'pending' && (
-                      <button
-                        type="button"
-                        className="yd-booking-cancel"
-                        disabled={cancellingId === appointment.id}
-                        onClick={() =>
-                          handleCancelAppointment(appointment.id)
-                        }
-                      >
-                        {cancellingId === appointment.id
-                          ? 'Cancelling...'
-                          : 'Cancel Appointment'}
-                      </button>
-                    )}
-                  </div>
+            <div className="summary-divider" />
+            <div className="summary-row"><span><CalendarDays size={16} /> Date</span><strong>{formatDate(selectedDate)}</strong></div>
+            <div className="summary-row"><span><Clock size={16} /> Time</span><strong>{selectedSlot ? formatTime(selectedSlot) : 'Not selected'}</strong></div>
+            <div className="summary-row"><span>{selectedMode === 'Online' ? <Video size={16} /> : <MapPin size={16} />} Mode</span><strong>{selectedMode}</strong></div>
+            <div className="summary-row"><span><IndianRupee size={16} /> Consultation fee</span><strong>{doctor?.consultation_fee !== null && doctor?.consultation_fee !== undefined ? `₹${Number(doctor.consultation_fee).toLocaleString('en-IN')}` : 'Not listed'}</strong></div>
 
-                  <span
-                    className={`yd-appointment-status ${appointment.status}`}
-                  >
-                    {appointment.status}
-                  </span>
-                </div>
-              );
-            })}
+            <div className="summary-divider" />
+            <button
+              type="button"
+              className="book-appointment-button"
+              disabled={booking || !doctor || !selectedSlot || !reason.trim()}
+              onClick={() => void handleBooking()}
+            >
+              {booking ? <><RefreshCw className="spin" size={18} /> Submitting...</> : <>Request appointment <ArrowRight size={18} /></>}
+            </button>
+            <p className="summary-footnote"><ShieldCheck size={14} /> Secure appointment request</p>
           </div>
-        )}
-      </section>
-    </div>
-  );
-};
 
-export default Appointments;
+          <div className="sidebar-info-card">
+            <div className="sidebar-info-icon"><ShieldCheck size={22} /></div>
+            <h3>Care you can trust</h3>
+            <p>Your request is sent securely. Your appointment remains pending until the doctor confirms it.</p>
+            <div className="sidebar-info-line"><CheckCircle2 size={16} /> Verified specialists</div>
+            <div className="sidebar-info-line"><CheckCircle2 size={16} /> Availability-based booking</div>
+            <div className="sidebar-info-line"><CheckCircle2 size={16} /> Secure patient account</div>
+          </div>
+
+          <div className="sidebar-help">
+            <Sparkles size={18} />
+            <div><strong>Need assistance?</strong><p>Contact YDHYA support if you need help with your appointment.</p></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}

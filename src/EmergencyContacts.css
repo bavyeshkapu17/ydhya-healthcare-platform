@@ -1,0 +1,177 @@
+
+.emergency-contacts-page {
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 25px 0 40px;
+  color: #18343b;
+  font-family: 'DM Sans', sans-serif;
+}
+
+.emergency-contacts-page header {
+  margin-bottom: 25px;
+}
+
+.emergency-contacts-page header h1 {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.emergency-contacts-page header p {
+  color: #71878b;
+  font-size: 13px;
+}
+
+.ec-form,
+.ec-list {
+  background: white;
+  border: 1px solid #e5efec;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 22px;
+}
+
+.ec-form h2,
+.ec-list h2 {
+  font-size: 18px;
+  margin: 0 0 20px;
+}
+
+.ec-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 17px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #587075;
+}
+
+.ec-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid #e3ebea;
+  border-radius: 9px;
+  outline: none;
+  background: #f9fbfb;
+  color: #29474d;
+  font-size: 13px;
+}
+
+.ec-form input:focus {
+  border-color: #0d9488;
+  background: white;
+  box-shadow: 0 0 0 3px rgba(13,148,136,.09);
+}
+
+.ec-form button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  margin-right: 9px;
+  border: 0;
+  border-radius: 9px;
+  background: #0d9488;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ec-form button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.ec-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 17px 0;
+  border-bottom: 1px solid #edf1f0;
+}
+
+.ec-card h3,
+.ec-card p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ec-card h3 {
+  margin: 0 0 9px;
+  font-size: 14px;
+}
+
+.ec-card p {
+  margin: 0 0 6px;
+  color: #547078;
+  font-size: 12px;
+}
+
+.ec-card small {
+  color: #899a9e;
+}
+
+.ec-primary {
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #e5f7f0;
+  color: #087f70;
+  font-size: 10px;
+}
+
+.ec-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ec-actions button {
+  padding: 8px 10px;
+  border: 1px solid #e3ebea;
+  border-radius: 8px;
+  background: white;
+  color: #087f70;
+  cursor: pointer;
+}
+
+.ec-actions button:hover {
+  background: #eaf8f3;
+}
+
+.ec-error,
+.ec-success {
+  padding: 12px;
+  margin-bottom: 15px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.ec-error {
+  background: #fff0ef;
+  color: #a32222;
+}
+
+.ec-success {
+  background: #e8f5ed;
+  color: #176b43;
+}
+
+@media (max-width: 600px) {
+  .ec-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .ec-actions {
+    flex-wrap: wrap;
+  }
+
+  .ec-form,
+  .ec-list {
+    padding: 17px;
+  }
+}

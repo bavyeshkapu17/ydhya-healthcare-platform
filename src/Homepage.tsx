@@ -28,57 +28,6 @@ const departments = [
   'Urology', 'Oncology', 'Pulmonology', 'Endocrinology',
 ]
 
-const plans = [
-  {
-    name: 'Basic',
-    price: '₹7,000',
-    description: 'Essential digital health features.',
-    features: [
-      'AI Health Assistant',
-      'Basic Symptom Assessment',
-      'Medical Report Analysis',
-      'Digital Health Records',
-      'Medication Reminders',
-      'Health Timeline',
-      'Doctor Directory Access',
-      'Standard Notifications',
-    ],
-  },
-  {
-    name: 'Plus',
-    price: '₹14,000',
-    popular: true,
-    description: 'More tools to organize your health.',
-    features: [
-      'Everything in Basic',
-      'Advanced Symptom Tracking',
-      'Enhanced Report Insights',
-      'Image Assessment',
-      'Health Trend Analytics',
-      'Personal Health Dashboard',
-      'Priority Appointment Requests',
-      'Advanced Medication Tracking',
-      'Downloadable Health Summaries',
-    ],
-  },
-  {
-    name: 'Premium',
-    price: '₹24,000',
-    description: 'Expanded health management features.',
-    features: [
-      'Everything in Plus',
-      'Advanced Health Analytics',
-      'Family Health Profiles',
-      'Family Health Timeline',
-      'Priority Support',
-      'Personalized Health Reports',
-      'Advanced Health Reminders',
-      'Health Record Export',
-      'Dedicated Membership Support',
-    ],
-  },
-]
-
 export default function HomePage({ onGetStarted }: HomePageProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -110,7 +59,7 @@ export default function HomePage({ onGetStarted }: HomePageProps) {
           <a href="#services" onClick={closeMenu}>Services</a>
           <a href="#departments" onClick={closeMenu}>Departments</a>
           <a href="#about" onClick={closeMenu}>About</a>
-          <a href="#membership" onClick={closeMenu}>Membership</a>
+
           <button className="nav-cta" onClick={() => {
             closeMenu()
             onGetStarted()
@@ -324,63 +273,12 @@ export default function HomePage({ onGetStarted }: HomePageProps) {
           </p>
         </section>
 
-        {/* MEMBERSHIP */}
-        <section className="home-section membership-section" id="membership">
-          <div className="section-heading">
-            <span className="section-eyebrow">MEMBERSHIP PLANS</span>
-            <h2>Choose your <span>YDHYA plan.</span></h2>
-            <p>Explore the proposed annual membership options.</p>
-          </div>
-
-          <div className="membership-grid">
-            {plans.map(plan => (
-              <article
-                className={`membership-card ${plan.popular ? 'popular-plan' : ''}`}
-                key={plan.name}
-              >
-                {plan.popular && <span className="popular-label">MOST POPULAR</span>}
-
-                <h3>{plan.name}</h3>
-                <p className="plan-description">{plan.description}</p>
-
-                <div className="plan-price">
-                  <strong>{plan.price}</strong>
-                  <span>/ year</span>
-                </div>
-
-                <div className="plan-divider" />
-
-                <ul className="plan-features">
-                  {plan.features.map(feature => (
-                    <li key={feature}>
-                      <CheckCircle2 size={17} />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <button
-                  className={plan.popular ? 'primary-button plan-button' : 'outline-button plan-button'}
-                  onClick={() => onGetStarted(plan.name)}
-                >
-                  Choose {plan.name} <ArrowRight size={17} />
-                </button>
-              </article>
-            ))}
-          </div>
-
-          <p className="membership-disclaimer">
-            Membership benefits are subject to actual implementation and published terms.
-            Consultations, tests, medicines and hospital services may involve separate charges.
-          </p>
-        </section>
-
         {/* FINAL CTA */}
         <section className="final-cta-section">
           <div>
             <span className="section-eyebrow">START YOUR JOURNEY</span>
             <h2>Your health journey starts with YDHYA.</h2>
-            <p>Explore the platform and choose a membership option.</p>
+            <p>Explore connected digital health tools and healthcare resources in one place.</p>
           </div>
           <button className="cta-white-button" onClick={() => onGetStarted()}>
             Get Started <ArrowRight size={18} />
@@ -406,7 +304,6 @@ export default function HomePage({ onGetStarted }: HomePageProps) {
             <h4>Platform</h4>
             <a href="#services">Services</a>
             <a href="#departments">Departments</a>
-            <a href="#membership">Membership</a>
           </div>
 
           <div className="footer-links">
