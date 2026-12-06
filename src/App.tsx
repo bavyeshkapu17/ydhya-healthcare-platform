@@ -1,32 +1,32 @@
-
+﻿
 import { useEffect, useState } from 'react'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
+import { useTranslation } from 'react-i18next'
 
 import {
-  Activity,
   LayoutDashboard,
   Stethoscope,
   FileText,
+  Users,
+  Activity,
   Image,
   CalendarDays,
+  BedDouble,
   Pill,
-  CreditCard,
-  Settings,
-  Search,
+  SettingsIcon,
   HeartPulse,
   ShieldCheck,
   ArrowUpRight,
-  Plus,
   Menu,
   X,
   MessageCircle,
-  Clock,
   ChevronRight,
   LogOut,
   ClipboardList,
-  Sparkles,
-  Check,
   UserRound,
+  Siren,
+  Phone,
+  Bell,
 } from 'lucide-react'
 
 import { supabase } from './lib/supabase'
@@ -38,28 +38,57 @@ import PatientHealthRecords from './PatientHealthRecords'
 import DoctorDirectory from './DoctorDirectory'
 import DoctorDashboard from './DoctorDashboard'
 import Appointments from './Appointments'
+import MedicineReminders from './MedicineReminders'
 import ConsultationHistory from './ConsultationHistory'
 import Notifications from './Notifications'
+import AIHealthAssistant from './AIHealthAssistant'
+import SymptomAssessment from './SymptomAssessment'
+import EmergencyAssistance from './EmergencyAssistance'
+import EmergencyContacts from './EmergencyContacts'
+import PushNotificationSettings from './PushNotificationSettings'
+import PatientOverview from './PatientOverview'
+import HSPLPortal from './HSPLPortal'
+import BedBookingPage from './components/BedBookingPage'
+import Settings from './Settings'
+
+import HealthWellnessTracker from './HealthWellnessTracker'
+import FamilyHealthManagement from './FamilyHealthManagement'
+import FamilyMedicalRecords from './FamilyMedicalRecords'
+import FamilyHealthTimeline from './FamilyHealthTimeline'
+import HealthAnalyticsDashboard from './HealthAnalyticsDashboard'
+import HealthGoalsTracker from './HealthGoalsTracker'
+import HealthReportExport from './HealthReportExport'
+
 import './App.css'
 
 const navigation = [
-  { title: 'Overview', icon: LayoutDashboard, section: 'Main' },
-  { title: 'AI Health Assistant', icon: MessageCircle, section: 'Main' },
-  { title: 'Symptom Assessment', icon: Activity, section: 'Main' },
-  { title: 'Medical Reports', icon: FileText, section: 'Main' },
-  { title: 'Image Assessment', icon: Image, section: 'Main' },
+  { title: 'Overview', label: 'Overview', icon: LayoutDashboard, section: 'Main' },
+  { title: 'AI Health Assistant', label: 'AI', icon: MessageCircle, section: 'Main' },
+  { title: 'Symptom Assessment', label: 'Symptoms', icon: HeartPulse, section: 'Main' },
+  { title: 'Medical Reports', label: 'MedicalReports', icon: FileText, section: 'Main' },
+  { title: 'Image Assessment', label: 'ImageAssessment', icon: Image, section: 'Main' },
 
-  { title: 'Doctors', icon: Stethoscope, section: 'Care' },
-  { title: 'Appointments', icon: CalendarDays, section: 'Care' },
-  { title: 'My Consultations', icon: ClipboardList, section: 'Care' },
-  { title: 'Patient Profile', icon: UserRound, section: 'Care' },
-  { title: 'Health Records', icon: ClipboardList, section: 'Care' },
-  { title: 'Medications', icon: Pill, section: 'Care' },
+  { title: 'Doctors', label: 'Doctors', icon: Stethoscope, section: 'Care' },
+  { title: 'Appointments', label: 'Appointments', icon: CalendarDays, section: 'Care' },
+  { title: 'Room Booking', label: 'RoomBooking', icon: BedDouble, section: 'Care' },
+  { title: 'My Consultations', label: 'Consultations', icon: ClipboardList, section: 'Care' },
+  { title: 'Patient Profile', label: 'PatientProfile', icon: UserRound, section: 'Care' },
+  { title: 'Emergency Assistance', label: 'Emergency', icon: Siren, section: 'Care' },
+  { title: 'Emergency Contacts', label: 'EmergencyContacts', icon: Phone, section: 'Care' },
+  { title: 'Health Records', label: 'HealthRecords', icon: ClipboardList, section: 'Care' },
+  { title: 'Medications', label: 'Medications', icon: Pill, section: 'Care' },
+  { title: 'Health & Wellness', label: 'Wellness', icon: HeartPulse, section: 'Care' },
+  { title: 'Family Health', label: 'FamilyHealth', icon: Users, section: 'Care' },
+  { title: 'Family Medical Records', label: 'FamilyRecords', icon: FileText, section: 'Care' },
+  { title: 'Family Health Timeline', label: 'FamilyTimeline', icon: Activity, section: 'Care' },
+  { title: 'Health Analytics', label: 'Analytics', icon: Activity, section: 'Care' },
+  { title: 'Health Goals', label: 'HealthGoals', icon: Activity, section: 'Care' },
+  { title: 'Health Report', label: 'HealthReport', icon: FileText, section: 'Care' },
 
-  { title: 'Membership & Payments', icon: CreditCard, section: 'Account' },
-  { title: 'Doctor Dashboard', icon: Stethoscope, section: 'Account' },
-  { title: 'Admin Dashboard', icon: ShieldCheck, section: 'Account' },
-  { title: 'Settings', icon: Settings, section: 'Account' },
+  { title: 'Doctor Dashboard', label: 'DoctorDashboard', icon: Stethoscope, section: 'Account' },
+  { title: 'Admin Dashboard', label: 'AdminDashboard', icon: ShieldCheck, section: 'Account' },
+  { title: 'Push Notifications', label: 'PushNotifications', icon: Bell, section: 'Account' },
+  { title: 'Settings', label: 'Settings', icon: SettingsIcon, section: 'Account' },
 ]
 
 const descriptions: Record<string, string> = {
@@ -75,93 +104,110 @@ const descriptions: Record<string, string> = {
     'Explore medical specialties and doctor profiles.',
   Appointments:
     'Manage your consultation requests and appointments.',
+  'Room Booking':
+    'Browse approved hospitals, available rooms and beds, and manage your room bookings.',
   'My Consultations':
     'View your online and in-person consultations, doctor notes and follow-ups.',
   'Health Records':
-    'Your health information and assessment history.',
+    'Securely organize your prescriptions, lab reports, scans and medical documents.',
   'Patient Profile':
     'View and update your personal health profile.',
+  'Emergency Assistance':
+    'Access emergency helplines and create SOS assistance requests.',
+  'Emergency Contacts':
+    'Add, edit and manage your trusted emergency contacts.',
   Medications:
     'Manage medication schedules and reminders.',
-  'Membership & Payments':
-    'Explore your membership and payment history.',
+  'Health & Wellness':
+    'Track daily wellness habits, personal goals and progress.',
   'Doctor Dashboard':
     'Manage your professional profile and verification status.',
   'Admin Dashboard':
     'Platform administration and management.',
+  'Push Notifications':
+    'Manage YDHYA background notifications on your devices.',
   Settings:
     'Manage your profile, preferences and privacy.',
 }
 
-const plans = [
-  {
-    name: 'Basic',
-    price: 7000,
-    description: 'Essential healthcare membership',
-    features: [
-      'AI Health Assistant',
-      'Basic Symptom Assessment',
-      'Medical Report Analysis',
-      'Digital Health Records',
-      'Medication Reminders',
-      'Health Timeline',
-      'Doctor Directory Access',
-      'Standard Notifications',
-    ],
-  },
-  {
-    name: 'Plus',
-    price: 14000,
-    description: 'Enhanced healthcare membership',
-    popular: true,
-    features: [
-      'Everything in Basic',
-      'Advanced Symptom Tracking',
-      'Enhanced Medical Report Insights',
-      'Image Assessment',
-      'Health Trend Analytics',
-      'Personal Health Dashboard',
-      'Priority Appointment Requests',
-      'Advanced Medication Tracking',
-      'Downloadable Health Summaries',
-    ],
-  },
-  {
-    name: 'Premium',
-    price: 24000,
-    description: 'Premium healthcare membership',
-    features: [
-      'Everything in Plus',
-      'Advanced Health Analytics',
-      'Family Health Profiles',
-      'Family Health Timeline',
-      'Priority Support',
-      'Personalized Health Reports',
-      'Advanced Health Reminders',
-      'Health Record Export',
-      'Dedicated Membership Support',
-    ],
-  },
-]
+const STORAGE_KEY = 'ydhya_active_page'
 
-function App() {
+function savePage(page: string) {
+  try {
+    localStorage.setItem(STORAGE_KEY, page)
+  } catch (error) {
+    console.error('Unable to save current YDHYA page:', error)
+  }
+}
+
+function getSavedPage(): string {
+  try {
+    return localStorage.getItem(STORAGE_KEY) || 'Overview'
+  } catch {
+    return 'Overview'
+  }
+}
+
+function clearSavedPage() {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
+function getPermittedSavedPage(
+  page: string,
+  admin: boolean,
+  doctor: boolean
+): string {
+  const validPages = navigation.map(item => item.title)
+
+  if (!validPages.includes(page)) {
+    return 'Overview'
+  }
+
+  if (page === 'Admin Dashboard' && !admin) {
+    return 'Overview'
+  }
+
+  if (page === 'Doctor Dashboard' && !doctor) {
+    return 'Overview'
+  }
+
+  if (
+    (page === 'Appointments' || page === 'My Consultations') &&
+    (admin || doctor)
+  ) {
+    return 'Overview'
+  }
+
+  return page
+}
+
+function MainApp() {
+  const { t } = useTranslation()
+
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [accessLoading, setAccessLoading] = useState(false)
 
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
   const [isDoctor, setIsDoctor] = useState(false)
-  const [membershipActive, setMembershipActive] = useState(false)
-  const [isFreeDemoPatient, setIsFreeDemoPatient] = useState(false)
 
   const [patientName, setPatientName] = useState('')
-  const [active, setActive] = useState('Overview')
+  const [active, setActive] = useState(() => getSavedPage())
+
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [selectedPlan, setSelectedPlan] = useState('Plus')
   const [showAuth, setShowAuth] = useState(false)
 
   useEffect(() => {
+    savePage(active)
+  }, [active])
+
+  useEffect(() => {
     let mounted = true
+    let accessInitialized = false
 
     const loadAccess = async (currentUser: SupabaseUser) => {
       if (!mounted) return
@@ -174,11 +220,9 @@ function App() {
         currentUser.user_metadata?.display_name ||
         ''
 
-      if (mounted) {
-        setPatientName(
-          metadataName || currentUser.email?.split('@')[0] || 'Patient'
-        )
-      }
+      setPatientName(
+        metadataName || currentUser.email?.split('@')[0] || 'Patient'
+      )
 
       try {
         const { data: profile, error: profileError } = await supabase
@@ -212,46 +256,22 @@ function App() {
         const doctor =
           !admin && (roleRows || []).some(row => row.role === 'doctor')
 
-        let hasMembership = false
-        let freeDemoPatient = false
+        if (!mounted) return
 
-        if (!admin && !doctor) {
-          const { data: demoResult, error: demoError } =
-            await supabase.rpc('is_free_demo_patient')
+        setIsSuperAdmin(admin)
+        setIsDoctor(doctor)
 
-          if (demoError) throw demoError
-
-          freeDemoPatient = demoResult === true
-
-          if (!freeDemoPatient) {
-            const { data, error } = await supabase
-              .from('memberships')
-              .select('id')
-              .eq('user_id', currentUser.id)
-              .eq('status', 'active')
-              .gt('expires_at', new Date().toISOString())
-              .limit(1)
-              .maybeSingle()
-
-            if (error) throw error
-
-            hasMembership = Boolean(data)
-          }
-        }
-
-        if (mounted) {
-          setIsSuperAdmin(admin)
-          setIsDoctor(doctor)
-          setMembershipActive(hasMembership)
-          setIsFreeDemoPatient(freeDemoPatient)
-
-          setActive(
-            admin
-              ? 'Admin Dashboard'
-              : doctor
-                ? 'Doctor Dashboard'
-                : 'Patient Profile'
+        if (!accessInitialized) {
+          const restoredPage = getPermittedSavedPage(
+            getSavedPage(),
+            admin,
+            doctor
           )
+
+          setActive(restoredPage)
+          savePage(restoredPage)
+
+          accessInitialized = true
         }
       } catch (error) {
         console.error('YDHYA access verification failed:', error)
@@ -259,9 +279,11 @@ function App() {
         if (mounted) {
           setIsSuperAdmin(false)
           setIsDoctor(false)
-          setMembershipActive(false)
-          setIsFreeDemoPatient(false)
-          setActive('Overview')
+
+          if (!accessInitialized) {
+            setActive(getSavedPage())
+            accessInitialized = true
+          }
         }
       } finally {
         if (mounted) {
@@ -306,9 +328,12 @@ function App() {
         setPatientName('')
         setIsSuperAdmin(false)
         setIsDoctor(false)
-        setMembershipActive(false)
-        setIsFreeDemoPatient(false)
+
         setActive('Overview')
+        clearSavedPage()
+
+        accessInitialized = false
+
         setAccessLoading(false)
         setAuthLoading(false)
       }
@@ -336,9 +361,12 @@ function App() {
     if (
       (page === 'Appointments' || page === 'My Consultations') &&
       (isDoctor || isSuperAdmin)
-    ) return
+    ) {
+      return
+    }
 
     setActive(page)
+    savePage(page)
     setMobileOpen(false)
   }
 
@@ -352,9 +380,9 @@ function App() {
 
   if (authLoading) {
     return (
-      <div className="membership-screen">
-        <div className="membership-container">
-          <div className="membership-brand">
+      <div className="app-loading-screen">
+        <div className="app-loading-container">
+          <div className="app-brand">
             <HeartPulse size={30} />
             <h2>Bavyesh's YDHYA</h2>
           </div>
@@ -367,8 +395,7 @@ function App() {
   if (!user && !showAuth) {
     return (
       <HomePage
-        onGetStarted={plan => {
-          if (plan) setSelectedPlan(plan)
+        onGetStarted={() => {
           setShowAuth(true)
         }}
       />
@@ -386,123 +413,12 @@ function App() {
 
   if (accessLoading) {
     return (
-      <div className="membership-screen">
-        <div className="membership-container">
+      <div className="app-loading-screen">
+        <div className="app-loading-container">
           <HeartPulse size={30} />
           <h2>Verifying your YDHYA access...</h2>
         </div>
       </div>
-    )
-  }
-
-  if (
-    !isSuperAdmin &&
-    !isDoctor &&
-    !isFreeDemoPatient &&
-    !membershipActive
-  ) {
-    const selected =
-      plans.find(plan => plan.name === selectedPlan) ?? plans[1]
-
-    return (
-      <main className="membership-screen">
-        <div className="membership-container">
-          <div className="membership-brand">
-            <div className="brand-icon">
-              <HeartPulse size={27} />
-            </div>
-            <div>
-              <h2>Bavyesh's YDHYA</h2>
-              <span>YOUR HEALTH. ONE PLATFORM.</span>
-            </div>
-          </div>
-
-          <div className="membership-heading">
-            <span className="eyebrow">WELCOME TO YDHYA</span>
-            <h1>Choose your membership.</h1>
-            <p>
-              Choose the annual membership that suits your healthcare
-              needs. Each plan has its own set of benefits.
-            </p>
-          </div>
-
-          <div className="membership-grid">
-            {plans.map(plan => (
-              <button
-                type="button"
-                key={plan.name}
-                className={`membership-card ${
-                  selectedPlan === plan.name ? 'selected' : ''
-                }`}
-                onClick={() => setSelectedPlan(plan.name)}
-              >
-                {'popular' in plan && plan.popular && (
-                  <span className="popular-label">POPULAR PLAN</span>
-                )}
-
-                <span className="plan-name">{plan.name}</span>
-                <strong className="plan-price">
-                  ₹{plan.price.toLocaleString('en-IN')}
-                </strong>
-                <span className="plan-duration">per year</span>
-                <p>{plan.description}</p>
-
-                <div className="plan-includes">
-                  <strong>Plan benefits:</strong>
-                  {plan.features.map(feature => (
-                    <span key={feature}>
-                      <Check size={16} />
-                      {feature}
-                    </span>
-                  ))}
-                </div>
-
-                <span className="plan-select">
-                  {selectedPlan === plan.name ? '✓ Selected' : 'Select Plan'}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="membership-checkout">
-            <div>
-              <span>YOUR SELECTED PLAN</span>
-              <h2>{selected.name} Membership</h2>
-              <p>₹{selected.price.toLocaleString('en-IN')} / year</p>
-            </div>
-
-            <button
-              className="primary-button"
-              type="button"
-              onClick={() => {
-                alert(
-                  'Payment integration is not connected yet. Membership cannot be activated until payment is securely verified.'
-                )
-              }}
-            >
-              Continue to Payment
-              <ArrowUpRight size={18} />
-            </button>
-          </div>
-
-          <button
-            className="text-button"
-            type="button"
-            onClick={handleSignOut}
-          >
-            <LogOut size={15} />
-            Sign out
-          </button>
-
-          <p className="membership-footer">
-            Membership activation happens only after secure payment
-            verification. Doctor consultations, tests and medicines
-            may have separate charges unless explicitly included in
-            your plan. YDHYA health information does not replace
-            professional medical care.
-          </p>
-        </div>
-      </main>
     )
   }
 
@@ -552,7 +468,7 @@ function App() {
 
         {['Main', 'Care', 'Account'].map(section => (
           <div className="nav-section" key={section}>
-            <p className="nav-heading">{section}</p>
+            <p className="nav-heading">{t(`section${section}`)}</p>
 
             {navigation
               .filter(item => item.section === section)
@@ -562,19 +478,21 @@ function App() {
                 return true
               })
               .filter(item => {
+                if (isSuperAdmin) {
+                  return (
+                    item.title === 'Overview' ||
+                    item.title === 'Admin Dashboard' ||
+                    item.title === 'Push Notifications' ||
+                    item.title === 'Settings'
+                  )
+                }
+
                 if (isDoctor) {
                   return (
                     item.title === 'Overview' ||
                     item.title === 'Doctor Dashboard' ||
                     item.title === 'Doctors' ||
-                    item.title === 'Settings'
-                  )
-                }
-
-                if (isSuperAdmin) {
-                  return (
-                    item.title === 'Overview' ||
-                    item.title === 'Admin Dashboard' ||
+                    item.title === 'Push Notifications' ||
                     item.title === 'Settings'
                   )
                 }
@@ -587,13 +505,15 @@ function App() {
                 return (
                   <button
                     key={item.title}
+                    type="button"
                     className={`nav-item ${
                       active === item.title ? 'active' : ''
                     }`}
                     onClick={() => selectPage(item.title)}
                   >
-                    <Icon size={18} />
-                    <span>{item.title}</span>
+                    <Icon size={20} />
+                    <span>{t(item.label)}</span>
+                    <ChevronRight size={15} />
                   </button>
                 )
               })}
@@ -601,22 +521,14 @@ function App() {
         ))}
 
         <div className="sidebar-bottom">
-          <div className="support-card">
-            <Sparkles size={20} />
-            <strong>Your health, simplified.</strong>
-            <span>One platform for your health journey.</span>
-          </div>
-
           <button
-            className="nav-item"
             type="button"
+            className="nav-item"
             onClick={handleSignOut}
           >
             <LogOut size={18} />
             <span>Sign out</span>
           </button>
-
-          <small>YDHYA © 2026 · Version 1.0</small>
         </div>
       </aside>
 
@@ -624,338 +536,130 @@ function App() {
         <header className="topbar">
           <button
             className="mobile-menu"
+            type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
           >
             <Menu />
           </button>
 
-          <div className="breadcrumb">
-            Workspace
-            <ChevronRight size={15} />
-            <strong>{active}</strong>
+          <div className="topbar-title">
+            <h1>{active}</h1>
+            <p>{descriptions[active] || 'Welcome to your YDHYA workspace.'}</p>
           </div>
 
-          <div className="top-actions">
-            <button className="icon-button" aria-label="Search">
-              <Search size={19} />
-            </button>
-
+          <div className="topbar-actions">
             {user && <Notifications userId={user.id} />}
 
-            <div className="top-avatar">{avatarLetter}</div>
+            <div className="topbar-user">
+              <div className="avatar">{avatarLetter}</div>
+              <span>{displayName}</span>
+            </div>
           </div>
         </header>
 
-        <div className="page-content">
+        <section className="page-content">
           {active === 'Admin Dashboard' && isSuperAdmin ? (
             <AdminDashboard />
           ) : active === 'Doctor Dashboard' && isDoctor ? (
             <DoctorDashboard />
-          ) : active === 'Patient Profile' && !isSuperAdmin && !isDoctor ? (
-            <PatientProfile />
-          ) : active === 'Health Records' && !isSuperAdmin && !isDoctor ? (
-            <PatientHealthRecords />
-          ) : active === 'Appointments' && !isSuperAdmin && !isDoctor ? (
-            <Appointments />
-          ) : active === 'My Consultations' &&
+          ) : active === 'Room Booking' &&
             !isSuperAdmin &&
             !isDoctor ? (
-            <ConsultationHistory />
+            <BedBookingPage />
+          ) : active === 'Appointments' &&
+            !isSuperAdmin &&
+            !isDoctor ? (
+            <Appointments />
           ) : active === 'Doctors' ? (
             <DoctorDirectory />
+          ) : active === 'Medical Reports' ? (
+            <PatientProfile />
+          ) : active === 'AI Health Assistant' ? (
+            <AIHealthAssistant />
+          ) : active === 'Symptom Assessment' ? (
+            <SymptomAssessment />
+          ) : active === 'Emergency Assistance' ? (
+            <EmergencyAssistance />
+          ) : active === 'Emergency Contacts' ? (
+            <EmergencyContacts />
+          ) : active === 'Health Records' ? (
+            <PatientHealthRecords />
+          ) : active === 'My Consultations' ? (
+            <ConsultationHistory />
+          ) : active === 'Medications' ? (
+            <MedicineReminders userId={user!.id} />
+          ) : active === 'Notifications' ? (
+            <Notifications userId={user!.id} />
+          ) : active === 'Settings' ? (
+            <Settings userId={user!.id} />
+          ) : active === 'Push Notifications' ? (
+            <PushNotificationSettings />
           ) : active === 'Overview' ? (
-            <>
-              <div className="welcome-row">
-                <div>
-                  <span className="eyebrow">
-                    YOUR PERSONAL HEALTH SPACE
-                  </span>
-                  <h1>Health starts here.</h1>
-                  <p>
-                    Welcome to YDHYA. Your health journey,
-                    organized in one place.
-                  </p>
-                </div>
-
-                <div className="date-chip">
-                  <CalendarDays size={16} />
-                  Your health workspace
-                </div>
-              </div>
-
-              <section className="hero-card">
-                <div className="hero-copy">
-                  <span className="hero-label">
-                    <Sparkles size={14} />
-                    YDHYA HEALTH ASSISTANT
-                  </span>
-
-                  <h2>
-                    Understand your health.
-                    <br />
-                    Make informed decisions.
-                  </h2>
-
-                  <p>
-                    Explore health information, understand reports
-                    and organize your care journey with YDHYA.
-                  </p>
-
-                  <button
-                    className="primary-button"
-                    onClick={() => selectPage('AI Health Assistant')}
-                  >
-                    Explore AI Assistant
-                    <ArrowUpRight size={17} />
-                  </button>
-                </div>
-
-                <div className="hero-art">
-                  <div className="pulse-ring">
-                    <HeartPulse size={76} />
-                  </div>
-                  <span>YOUR HEALTH, IN FOCUS</span>
-                </div>
-              </section>
-
-              <div className="section-heading">
-                <div>
-                  <h2>Your health workspace</h2>
-                  <p>Quick access to your health tools</p>
-                </div>
-              </div>
-
-              <div className="feature-grid">
-                {[
-                  {
-                    name: 'Symptom Assessment',
-                    detail: 'Record and understand symptoms',
-                    icon: Activity,
-                    color: 'mint',
-                  },
-                  {
-                    name: 'Medical Reports',
-                    detail: 'Review your medical documents',
-                    icon: FileText,
-                    color: 'blue',
-                  },
-                  {
-                    name: 'Image Assessment',
-                    detail: 'Analyze visible image features',
-                    icon: Image,
-                    color: 'purple',
-                  },
-                  {
-                    name: 'Find a Doctor',
-                    detail: 'Explore medical specialties',
-                    icon: Stethoscope,
-                    color: 'orange',
-                    target: 'Doctors',
-                  },
-                ].map(item => {
-                  const Icon = item.icon
-
-                  return (
-                    <button
-                      className="feature-card"
-                      key={item.name}
-                      onClick={() =>
-                        selectPage(item.target || item.name)
-                      }
-                    >
-                      <div className={`feature-icon ${item.color}`}>
-                        <Icon size={23} />
-                      </div>
-                      <strong>{item.name}</strong>
-                      <span>{item.detail}</span>
-                      <ChevronRight className="feature-arrow" size={18} />
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="lower-grid">
-                <section className="panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h3>Health activity</h3>
-                      <p>Your recent workspace activity</p>
-                    </div>
-                    <Activity size={20} />
-                  </div>
-
-                  <div className="empty-state">
-                    <div className="empty-icon">
-                      <ClipboardList size={27} />
-                    </div>
-                    <strong>Your health journey starts here</strong>
-                    <p>
-                      Your saved assessments and reports will appear here.
-                    </p>
-                    <button
-                      className="text-button"
-                      onClick={() => selectPage('Health Records')}
-                    >
-                      View health records
-                      <ChevronRight size={15} />
-                    </button>
-                  </div>
-                </section>
-
-                <section className="panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h3>Quick actions</h3>
-                      <p>Manage your care</p>
-                    </div>
-                    <Plus size={20} />
-                  </div>
-
-                  <div className="quick-list">
-                    <button onClick={() => selectPage('Appointments')}>
-                      <span className="quick-icon">
-                        <CalendarDays />
-                      </span>
-                      <span>
-                        <strong>Appointments</strong>
-                        <small>Manage consultation requests</small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-
-                    <button onClick={() => selectPage('My Consultations')}>
-                      <span className="quick-icon">
-                        <ClipboardList />
-                      </span>
-                      <span>
-                        <strong>My Consultations</strong>
-                        <small>View consultation history</small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-
-                    <button onClick={() => selectPage('Medications')}>
-                      <span className="quick-icon">
-                        <Pill />
-                      </span>
-                      <span>
-                        <strong>Medications</strong>
-                        <small>Manage your reminders</small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-
-                    <button
-                      onClick={() => selectPage('Membership & Payments')}
-                    >
-                      <span className="quick-icon">
-                        <CreditCard />
-                      </span>
-                      <span>
-                        <strong>Membership</strong>
-                        <small>Explore membership options</small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-
-                    <button onClick={() => selectPage('Patient Profile')}>
-                      <span className="quick-icon">
-                        <UserRound />
-                      </span>
-                      <span>
-                        <strong>Patient Profile</strong>
-                        <small>View and update your profile</small>
-                      </span>
-                      <ChevronRight />
-                    </button>
-                  </div>
-                </section>
-              </div>
-
-              <div className="disclaimer">
-                <ShieldCheck size={17} />
-                <span>
-                  YDHYA provides health information, not a confirmed
-                  diagnosis or a replacement for professional medical
-                  care. Seek urgent medical help for emergencies.
-                </span>
-              </div>
-            </>
+            <PatientOverview
+              userId={user!.id}
+              patientName={patientName}
+              onNavigate={selectPage}
+            />
+          ) : active === 'Health & Wellness' ? (
+            <HealthWellnessTracker userId={user!.id} />
+          ) : active === 'Family Health' ? (
+            <FamilyHealthManagement />
+          ) : active === 'Family Medical Records' ? (
+            <FamilyMedicalRecords />
+          ) : active === 'Family Health Timeline' ? (
+            <FamilyHealthTimeline />
+          ) : active === 'Health Analytics' ? (
+            <HealthAnalyticsDashboard />
+          ) : active === 'Health Goals' ? (
+            <HealthGoalsTracker />
+          ) : active === 'Health Report' ? (
+            <HealthReportExport />
           ) : (
-            <section className="module-page">
-              <span className="eyebrow">YDHYA WORKSPACE</span>
+            <div className="module-placeholder">
+              <h2>{active} module</h2>
+              <p>
+                This section is included in the YDHYA platform.
+                Its database, forms and backend functions will be
+                implemented in upcoming development steps.
+              </p>
 
-              <div className="module-title">
-                <div>
-                  <h1>{active}</h1>
-                  <p>
-                    {descriptions[active] ||
-                      'Explore your YDHYA workspace.'}
-                  </p>
-                </div>
-                <div className="module-symbol">
-                  <HeartPulse size={30} />
-                </div>
-              </div>
-
-              <div className="module-panel">
-                <div className="module-empty-icon">
-                  <Clock size={30} />
-                </div>
-
-                <h2>{active} module</h2>
-                <p>
-                  This section is included in the YDHYA platform.
-                  Its database, forms and backend functions will be
-                  implemented in upcoming development steps.
-                </p>
-
-                {active === 'Membership & Payments' && (
-                  <div className="membership-preview">
-                    <span>ANNUAL MEMBERSHIP</span>
-                    <strong>YDHYA Membership</strong>
-                    <p>
-                      Your selected plan and verified payment history
-                      will appear here.
-                    </p>
-                  </div>
-                )}
-
-                {active === 'AI Health Assistant' && (
-                  <div className="membership-preview">
-                    <span>HEALTH INFORMATION</span>
-                    <strong>AI Assistant</strong>
-                    <p>
-                      Health information only. Not a substitute
-                      for a qualified clinician.
-                    </p>
-                  </div>
-                )}
-
-                <button
-                  className="primary-button"
-                  onClick={() => selectPage('Overview')}
-                >
-                  Back to Overview
-                  <ArrowUpRight size={17} />
-                </button>
-              </div>
-
-              <div className="disclaimer">
-                <ShieldCheck size={17} />
-                <span>
-                  Patient information will be protected with
-                  appropriate consent, access controls and
-                  privacy safeguards.
-                </span>
-              </div>
-            </section>
+              <button
+                className="primary-button"
+                onClick={() => selectPage('Overview')}
+              >
+                Back to Overview
+                <ArrowUpRight size={17} />
+              </button>
+            </div>
           )}
-        </div>
+
+          <div className="disclaimer">
+            <ShieldCheck size={17} />
+            <span>
+              Patient information will be protected with
+              appropriate consent, access controls and
+              privacy safeguards.
+            </span>
+          </div>
+        </section>
       </main>
     </div>
   )
+}
+
+function App() {
+  const currentPath = window.location.pathname
+
+  if (currentPath === '/hspl' || currentPath.startsWith('/hspl/')) {
+    return <HSPLPortal />
+  }
+
+  if (currentPath === '/book-bed') {
+    window.history.replaceState({}, '', '/')
+  }
+
+  return <MainApp />
 }
 
 export default App

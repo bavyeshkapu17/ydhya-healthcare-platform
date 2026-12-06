@@ -1357,3 +1357,60 @@
     padding: 16px;
   }
 }
+/* ONLINE CONSULTATION EDITOR */
+
+.yd-consultation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #dce3ea;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.yd-consultation-editor .yd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yd-consultation-editor .yd-field label {
+  font-weight: 600;
+  color: #334155;
+}
+
+.yd-consultation-editor textarea,
+.yd-consultation-editor select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font: inherit;
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.yd-consultation-editor textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+.yd-consultation-editor button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.yd-consultation-error {
+  color: #dc2626;
+  font-size: 14px;
+  margin: 0;
+}
+
+.yd-consultation-success {
+  color: #15803d;
+  font-size: 14px;
+  margin: 0;
+}

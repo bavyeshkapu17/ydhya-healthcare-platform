@@ -162,3 +162,199 @@
     width: calc(100vw - 24px);
   }
 }
+
+/* YDHYA In-App Notification Popup */
+
+.yd-notification-toast {
+  position: fixed;
+  top: 85px;
+  right: 24px;
+  z-index: 99999;
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #dcece2;
+  border-left: 4px solid #16945a;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 35px rgba(20, 60, 40, 0.18);
+  animation: yd-toast-enter 0.3s ease-out;
+}
+
+.yd-toast-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.yd-toast-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: #eaf8ef;
+  color: #16844f;
+}
+
+.yd-toast-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.yd-toast-content strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #183c2c;
+  font-size: 14px;
+}
+
+.yd-toast-content p {
+  margin: 0 0 7px;
+  color: #66756b;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.yd-toast-content span {
+  color: #16945a;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.yd-toast-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #78877e;
+  cursor: pointer;
+}
+
+.yd-toast-close:hover {
+  background: #f1f5f2;
+  color: #183c2c;
+}
+
+@keyframes yd-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 480px) {
+  .yd-notification-toast {
+    top: 75px;
+    right: 12px;
+  }
+}
+
+.yd-notification-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yd-delete-notification {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #9a7777;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.yd-delete-notification:hover {
+  background: #fff0f0;
+  color: #dc3545;
+}
+
+/* Notification category filters */
+
+.yd-notification-filters {
+  display: flex;
+  gap: 7px;
+  padding: 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid #edf1ee;
+  scrollbar-width: thin;
+}
+
+.yd-notification-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 8px 11px;
+  border: 1px solid #e2eae4;
+  border-radius: 20px;
+  background: #fff;
+  color: #66756b;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.yd-notification-filters button:hover {
+  background: #effaf4;
+  color: #176b45;
+}
+
+.yd-notification-filters button.active {
+  background: #176b45;
+  border-color: #176b45;
+  color: #fff;
+}
+
+.yd-notification-filters button.active svg {
+  color: #fff;
+}
+
+.yd-notification-filters button:focus-visible {
+  outline: 2px solid #16945a;
+  outline-offset: 2px;
+}
+
+.yd-notification-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yd-delete-notification {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #9a7777;
+  cursor: pointer;
+}
+
+.yd-delete-notification:hover {
+  background: #fff0f0;
+  color: #dc3545;
+}

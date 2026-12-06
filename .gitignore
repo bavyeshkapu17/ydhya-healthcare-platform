@@ -33,3 +33,15 @@ dist-ssr
 node_modules/
 dist/
 dist-ssr/
+
+supabase/.temp/
+
+# Local backups and test files
+*.backup
+*.backup.*
+*.bak
+*.before-*
+ollama-test.js
+
+# Local Supabase CLI state
+supabase/.temp/

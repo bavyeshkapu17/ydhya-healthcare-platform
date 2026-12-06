@@ -133,12 +133,28 @@ export default function DoctorDashboard() {
   const [consultationsLoading, setConsultationsLoading] = useState(false)
   const [consultationsError, setConsultationsError] = useState('')
   const [activeConsultationId, setActiveConsultationId] = useState('')
+  const [editingConsultationId, setEditingConsultationId] = useState<string | null>(null)
+
+  const [notesDraft, setNotesDraft] = useState<string>('')
+
+  const [followUpDraft, setFollowUpDraft] = useState<string>('')
+
+  const [consultationStatusDraft, setConsultationStatusDraft] =
+    useState<DoctorConsultation['status']>('scheduled')
+
+  const [consultationSaving, setConsultationSaving] = useState<boolean>(false)
+
+  const [consultationSaveMessage, setConsultationSaveMessage] = useState<string>('')
+
+  const [consultationSaveError, setConsultationSaveError] = useState<string>('')
 
   // WEEKLY AVAILABILITY STATE
   const [schedule, setSchedule] =
     useState<DoctorAvailability[]>(DEFAULT_SCHEDULE)
 
   const [doctorId, setDoctorId] = useState('')
+  const [hospitalInvitations, setHospitalInvitations] = useState<any[]>([])
+const [invitationLoading, setInvitationLoading] = useState(false)
   const [availabilityLoading, setAvailabilityLoading] = useState(false)
   const [availabilitySaving, setAvailabilitySaving] = useState(false)
   const [availabilityError, setAvailabilityError] = useState('')
@@ -155,6 +171,32 @@ export default function DoctorDashboard() {
   }
 
   // LOAD DOCTOR PROFILE
+  const loadHospitalInvitations = async () => {
+  if (!doctorId) return
+
+  setInvitationLoading(true)
+
+  try {
+    const { data, error } = await supabase
+      .from('ydhya_hospital_doctors')
+      .select('id, hospital_id, department_id, employment_status, created_at')
+      .eq('doctor_id', doctorId)
+      .order('created_at', { ascending: false })
+
+    if (error) throw error
+
+    setHospitalInvitations(data || [])
+  } catch (error) {
+    console.error('Invitation loading error:', error)
+  } finally {
+    setInvitationLoading(false)
+  }
+}
+useEffect(() => {
+  if (doctorId) {
+    loadHospitalInvitations()
+  }
+}, [doctorId])
   const loadProfile = async () => {
     setLoading(true)
     setError('')
@@ -324,6 +366,51 @@ export default function DoctorDashboard() {
   }
 
   // CONFIRM OR CANCEL APPOINTMENT
+    // OPEN CONSULTATION EDITOR
+  const editConsultation = (consultation: DoctorConsultation) => {
+    setEditingConsultationId(consultation.id)
+    setNotesDraft(consultation.doctor_notes || '')
+    setFollowUpDraft(consultation.follow_up_instructions || '')
+    setConsultationStatusDraft(consultation.status)
+    setConsultationSaveMessage('')
+    setConsultationSaveError('')
+  }
+
+  // SAVE CONSULTATION NOTES AND STATUS
+  const saveConsultation = async (consultationId: string) => {
+    setConsultationSaving(true)
+    setConsultationSaveMessage('')
+    setConsultationSaveError('')
+
+    try {
+      const { error } = await supabase.rpc(
+        'doctor_update_consultation',
+        {
+          p_consultation_id: consultationId,
+          p_status: consultationStatusDraft,
+          p_doctor_notes: notesDraft,
+          p_follow_up_instructions: followUpDraft,
+        }
+      )
+
+      if (error) throw error
+
+      setConsultationSaveMessage('Consultation updated successfully.')
+      setEditingConsultationId('')
+
+      await loadConsultations()
+    } catch (err: unknown) {
+      console.error('Consultation update error:', err)
+      setConsultationSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save consultation.'
+      )
+    } finally {
+      setConsultationSaving(false)
+    }
+  }
+
   const updateAppointment = async (
     appointmentId: string,
     newStatus: 'confirmed' | 'cancelled'
@@ -703,9 +790,34 @@ export default function DoctorDashboard() {
       </div>
     )
   }
+   // Prevent unused-variable errors
+  void editingConsultationId
+  void consultationSaving
+  void consultationSaveMessage
+  void consultationSaveError
+  void editConsultation
+  void saveConsultation
+
 
   return (
     <div className="yd-doctor-page">
+      <section className="doctor-invitations">
+  <h2>Hospital Invitations</h2>
+
+  {invitationLoading ? (
+    <p>Loading invitations...</p>
+  ) : hospitalInvitations.length === 0 ? (
+    <p>No hospital invitations yet.</p>
+  ) : (
+    hospitalInvitations.map((invitation) => (
+      <div className="invitation-card" key={invitation.id}>
+        <p><strong>Hospital ID:</strong> {invitation.hospital_id}</p>
+        <p><strong>Department ID:</strong> {invitation.department_id || 'Not assigned'}</p>
+        <p><strong>Status:</strong> {invitation.employment_status}</p>
+      </div>
+    ))
+  )}
+</section>
       <div className="yd-page-heading">
         <div>
           <span className="yd-eyebrow">DOCTOR WORKSPACE</span>
